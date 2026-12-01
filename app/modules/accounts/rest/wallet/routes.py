@@ -24,6 +24,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.common.config import settings
 from app.common.http import build_error_response, build_list_response, build_success_response
 from app.common.security.jwt import staff_required, super_admin_required
 from app.common.utils import to_iso_utc
@@ -103,6 +104,8 @@ def _snapshot_to_dict(s: WalletSnapshot) -> dict[str, Any]:
 def _overview_to_dict(o: WalletOverview) -> dict[str, Any]:
     return {
         "configured":      o.credentials_configured and o.wallet is not None,
+        # LIVE_USE_SANDBOX: las órdenes reales van a la testnet (saldo ficticio)
+        "sandbox":         settings.LIVE_USE_SANDBOX,
         # Lista para crear o iniciar agentes reales; si no, el motivo para la UI
         "live_ready":      o.live_block_code is None,
         "live_block_msg":  (

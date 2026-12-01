@@ -55,6 +55,8 @@ type WalletAccount = {
 type WalletOverview = {
 	/** `false` = faltan las credenciales de Binance en el servidor. */
 	configured: boolean;
+	/** `true` = el servidor opera en la testnet de Binance (saldo ficticio). */
+	sandbox: boolean;
 	/** `true` = se pueden crear e iniciar agentes reales (llaves y sincronización OK). */
 	live_ready: boolean;
 	/** Si no está lista: por qué y qué hacer (ya en español). */

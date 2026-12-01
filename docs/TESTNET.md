@@ -31,6 +31,15 @@ ORDER_MAX_NOTIONAL=200        # tope bajo mientras se prueba
 ORDER_NATIVE_STOP_LOSS=true
 ```
 
+### Dinero del fondo en la testnet
+
+La testnet no tiene los endpoints de depósitos, monedas, direcciones ni retiros. Con `LIVE_USE_SANDBOX=true` el fondo pasa a **modo de prueba** (las órdenes de los agentes siguen yendo a la testnet):
+
+1. **Ajustes del fondo → Cambiar redes**: escribe una red (p. ej. `TRC20`) y una dirección de prueba.
+2. Como inversor, **Mi saldo → Registrar depósito** con un txid inventado (10 a 128 letras, números, `-`, `_` o `:`).
+3. Como super admin, **Depósitos → Confirmar** con una nota, antes de que venza (72 h). Nunca se confirma solo.
+4. Esa persona ya aparece en **Asignar dinero al agente**. Los retiros se pagan escribiendo a mano lo enviado y la comisión.
+
 | # | Paso | Qué comprobar |
 |---|---|---|
 | 1 | Abrir Administración → Fondo → Billetera y pulsar **Sincronizar ahora** | Muestra el saldo de la testnet (no hay que crear ni elegir cuentas) |

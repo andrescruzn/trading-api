@@ -52,7 +52,7 @@ export function AdminDepositsPage() {
 	usePageBreadcrumb([{ label: 'Administración' }, { label: 'Depósitos' }]);
 	const canManage = useCanManage();
 	const owners = useOwners(ALL);
-	const [status, setStatus] = useState<string>('review');
+	const [status, setStatus] = useState<string>(ALL);
 	const [owner, setOwner] = useState(ALL);
 	const [tab, setTab] = useState('requests');
 	const [confirming, setConfirming] = useState<DepositRequest | null>(null);
@@ -190,7 +190,9 @@ export function AdminDepositsPage() {
 						empty={
 							status === 'review'
 								? 'No hay depósitos esperando una decisión.'
-								: 'No hay depósitos con esos filtros.'
+								: status === ALL && owner === ALL
+									? 'Aún no hay solicitudes de depósito.'
+									: 'No hay depósitos con esos filtros.'
 						}
 						pagination={tablePagination(depositsQuery.data)}
 						renderOwner={(row) => (

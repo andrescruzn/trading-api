@@ -402,6 +402,7 @@ export function AgentNewPage() {
 										currency={currency}
 										perpetual={perpetual}
 										walletIssue={walletIssue}
+										sandbox={walletQuery.data?.sandbox ?? false}
 										capital={field.value}
 										onCapitalChange={field.onChange}
 										capitalError={fieldState.error?.message}

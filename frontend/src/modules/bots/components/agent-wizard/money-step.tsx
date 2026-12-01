@@ -30,6 +30,8 @@ type MoneyStepProps = {
 	perpetual?: boolean;
 	/** Solo real: por qué la billetera de Binance no está lista (bloquea crear). */
 	walletIssue?: string | null;
+	/** Solo real: el servidor opera en la testnet de Binance (saldo ficticio). */
+	sandbox?: boolean;
 	/** Solo demo: monto escrito (texto del input). */
 	capital?: string;
 	onCapitalChange?: (value: string) => void;
@@ -68,6 +70,7 @@ export function MoneyStep({
 	currency,
 	perpetual = false,
 	walletIssue,
+	sandbox = false,
 	capital = '',
 	onCapitalChange,
 	capitalError,
@@ -95,16 +98,30 @@ export function MoneyStep({
 						</AlertDescription>
 					</Alert>
 				)}
-				<Alert>
-					<IconInfoCircle />
-					<AlertTitle>Este agente opera con dinero real</AlertTitle>
-					<AlertDescription>
-						Sus órdenes se envían a Binance. Si quieres probar la estrategia
-						primero, crea un agente demo.
-						{perpetual &&
-							' Este símbolo es un perpetuo: opera en la billetera de Futuros de Binance, sin apalancamiento (1x) y solo comprando. Pasa USDT de Spot a Futuros antes de iniciarlo.'}
-					</AlertDescription>
-				</Alert>
+				{sandbox ? (
+					// LIVE_USE_SANDBOX: mismo circuito real, pero contra la testnet
+					<Alert>
+						<IconFlask />
+						<AlertTitle>Este agente opera en la testnet de Binance</AlertTitle>
+						<AlertDescription>
+							Sus órdenes van a la red de pruebas de Binance, con saldo
+							ficticio: no se mueve dinero real.
+							{perpetual &&
+								' Este símbolo es un perpetuo: en la testnet, Spot y Futuros usan claves distintas, así que solo funciona si las claves del servidor son de la testnet de Futuros.'}
+						</AlertDescription>
+					</Alert>
+				) : (
+					<Alert>
+						<IconInfoCircle />
+						<AlertTitle>Este agente opera con dinero real</AlertTitle>
+						<AlertDescription>
+							Sus órdenes se envían a Binance. Si quieres probar la estrategia
+							primero, crea un agente demo.
+							{perpetual &&
+								' Este símbolo es un perpetuo: opera en la billetera de Futuros de Binance, sin apalancamiento (1x) y solo comprando. Pasa USDT de Spot a Futuros antes de iniciarlo.'}
+						</AlertDescription>
+					</Alert>
+				)}
 			</div>
 		);
 	}

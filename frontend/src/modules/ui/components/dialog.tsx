@@ -125,10 +125,13 @@ function DialogBody({
 	children,
 	...props
 }: React.ComponentProps<'div'>) {
+	// `overflow-y-auto` recorta todo lo que sale de la caja, incluido el anillo
+	// de foco de los campos (`ring-3`, 3px por fuera). `pt-1` le da aire al
+	// primer campo y `-mt-1` lo compensa para no mover el espacio con el header.
 	return (
 		<div
 			data-slot="dialog-body"
-			className={cn('flex-1 overflow-y-auto px-3 pb-3', className)}
+			className={cn('-mt-1 flex-1 overflow-y-auto px-3 pt-1 pb-3', className)}
 			{...props}
 		>
 			{children}

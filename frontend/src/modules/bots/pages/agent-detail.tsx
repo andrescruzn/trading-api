@@ -473,7 +473,9 @@ export function AgentDetailPage() {
 	const botQuery = useBotQuery(Number.isInteger(id) && id > 0 ? id : null);
 	const { catalogs } = useBotCatalogs();
 	const [selectedSignal, setSelectedSignal] = useState<Signal | null>(null);
-	const [tab, setTab] = useState('signals');
+	// `?tab=fund` llega desde Resumen del fondo
+	const search = routeApi.useSearch();
+	const [tab, setTab] = useState<string>(search.tab ?? 'signals');
 	const isStaff = useHasRole(STAFF_ROLES);
 	const bot = botQuery.data;
 

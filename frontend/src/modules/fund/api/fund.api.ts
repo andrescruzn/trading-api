@@ -447,10 +447,6 @@ function listPools() {
 	return api.get<FundPool[]>('/fund/agents');
 }
 
-function listEligibleAgents() {
-	return api.get<FundAgentInfo[]>('/fund/agents/eligible');
-}
-
 function openPool(botId: number) {
 	return api.post<FundPoolDetail>('/fund/agents', { bot_id: botId });
 }
@@ -536,7 +532,6 @@ export {
 	getSettlementPreview,
 	listAvailableNetworks,
 	listDeposits,
-	listEligibleAgents,
 	listMyLedger,
 	listMyParticipations,
 	listParticipantBalances,

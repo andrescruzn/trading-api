@@ -77,15 +77,9 @@ export function AgentsEmptyState({ mode }: { mode: BotMode }) {
 				</h2>
 				<p className="text-sm text-muted-foreground">
 					{isStaff
-						? 'Como socio puedes revisar los agentes del fondo, sus señales y sus órdenes, sin hacer cambios.'
+						? 'Como socio puedes revisar los agentes, sus señales, sus órdenes y su fondo, sin hacer cambios. Aún no hay agentes de este tipo.'
 						: 'Aquí verás el estado de los agentes en los que participa tu dinero.'}
 				</p>
-				{isStaff && (
-					<Button variant="outline" render={<Link to="/admin/fund-agents" />}>
-						<IconRobot />
-						Ver los agentes del fondo
-					</Button>
-				)}
 			</div>
 		);
 	}

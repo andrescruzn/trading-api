@@ -22,8 +22,8 @@ import { toast } from '@/modules/ui/components/toast';
 
 // ======================================================================
 // Pestaña Fondo del agente real: abrirlo al fondo, asignarle dinero y
-// liquidarlo sin salir de su detalle (antes había que ir a Administración →
-// Agentes del fondo). Solo staff: el endpoint lo exige y el socio la ve en
+// liquidarlo sin salir de su detalle (la página Administración → Agentes del
+// fondo se retiró el 2026-12-01; la vista de todos está en Resumen del fondo). Solo staff: el endpoint lo exige y el socio la ve en
 // solo lectura (PoolPanel oculta las acciones).
 // ======================================================================
 

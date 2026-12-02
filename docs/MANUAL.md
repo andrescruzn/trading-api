@@ -437,8 +437,8 @@ Todo se navega desde el menú lateral: Inicio, Operar (mis agentes, alertas, mis
 Explorar (explorar mercados, estrategias, track record) y, según tu rol, "Mi inversión" (inversores)
 o "Administración" (administradores). Las señales, órdenes y alertas de un agente se revisan
 dentro del propio agente, así que no hay listas aparte "de todo el sistema". Para abrir un agente
-que no es tuyo, entra a Administración → Fondo → "Agentes del fondo" (o, si ya estás en el
-agente, a su pestaña "Fondo"). "Configuración"
+que no es tuyo, búscalo en su lista (Inicio, Agentes sandbox o Agentes demo) o en Administración →
+Fondo → "Resumen del fondo", que enlaza cada agente del fondo a su pestaña "Fondo". "Configuración"
 reúne lo que el administrador define para todos: los usuarios (y su rol) y la auditoría. Los
 canales de aviso (Telegram y correo) tienen su propio ítem: Administración → "Notificaciones" (ver 4.5.7).
 Las estrategias se crean y editan en la misma página de Explorar → Estrategias: el administrador
@@ -634,7 +634,8 @@ agente se mide en UNIDADES, como las participaciones de un fondo de inversión.
 Cómo entra tu dinero a un agente:
   1. Un super admin "pone en cola" parte de tu saldo pendiente para un agente. Lo hace desde la
      pestaña "Fondo" del propio agente (Abrir al fondo → Asignar dinero → Liquidar), sin salir
-     de su página; Administración → Fondo → "Agentes del fondo" muestra todos a la vez.
+     de su página. Administración → Fondo → "Resumen del fondo" muestra el capital de todos a la
+     vez y lleva a la pestaña "Fondo" de cada uno.
   2. El dinero entra en la próxima LIQUIDACIÓN del agente. La liquidación se hace con el agente en
      pausa y sin operaciones abiertas, para que su saldo sea exacto (no un estimado).
   3. Con tu dinero se compran unidades al valor de ese momento.

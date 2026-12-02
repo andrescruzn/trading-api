@@ -110,8 +110,9 @@ export function AdminFundOverviewPage() {
 			header: 'Agente',
 			cell: (row) => (
 				<Link
-					to="/admin/fund-agents/$poolId"
-					params={{ poolId: String(row.id) }}
+					to="/agents/$agentId"
+					params={{ agentId: String(row.bot_id) }}
+					search={{ tab: 'fund' }}
 					className="font-medium underline-offset-4 hover:underline"
 				>
 					{row.agent?.name ?? `Agente #${row.bot_id}`}

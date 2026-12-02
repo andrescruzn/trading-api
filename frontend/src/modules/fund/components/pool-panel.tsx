@@ -115,8 +115,7 @@ type PoolPanelProps = {
 /**
  * Todo el fondo de un agente: capital, participantes, asignaciones y salidas
  * en cola, liquidaciones, y las acciones Asignar dinero y Liquidar (solo
- * super admin). Lo comparten Administración → Agentes del fondo y la pestaña
- * Fondo del detalle del agente.
+ * super admin). Se ve en la pestaña Fondo del detalle de cada agente real.
  */
 export function PoolPanel({ pool, header }: PoolPanelProps) {
 	const canManage = useCanManage();

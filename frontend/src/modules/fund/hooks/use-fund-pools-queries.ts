@@ -3,13 +3,11 @@ import {
 	getPool,
 	getPoolByBot,
 	getSettlementPreview,
-	listEligibleAgents,
 	listMyParticipations,
 	listPools,
 } from '@/modules/fund/api/fund.api';
 
 const POOLS_QUERY_KEY = ['fund-pools'] as const;
-const ELIGIBLE_AGENTS_QUERY_KEY = ['fund-eligible-agents'] as const;
 const SETTLEMENT_PREVIEW_QUERY_KEY = ['fund-settlement-preview'] as const;
 const PARTICIPATIONS_QUERY_KEY = ['fund-my-participations'] as const;
 
@@ -46,15 +44,6 @@ function usePoolByBotQuery(botId: number, enabled: boolean) {
 	});
 }
 
-/** Solo cuando el diálogo para abrir un agente está abierto. */
-function useEligibleAgentsQuery(enabled: boolean) {
-	return useQuery({
-		queryKey: ELIGIBLE_AGENTS_QUERY_KEY,
-		queryFn: listEligibleAgents,
-		enabled,
-	});
-}
-
 /** Se recalcula cada vez que se abre el diálogo de liquidar. */
 function useSettlementPreviewQuery(poolId: number | null, enabled: boolean) {
 	return useQuery({
@@ -74,11 +63,9 @@ function useMyParticipationsQuery() {
 }
 
 export {
-	ELIGIBLE_AGENTS_QUERY_KEY,
 	PARTICIPATIONS_QUERY_KEY,
 	POOLS_QUERY_KEY,
 	SETTLEMENT_PREVIEW_QUERY_KEY,
-	useEligibleAgentsQuery,
 	useMyParticipationsQuery,
 	usePoolByBotQuery,
 	usePoolQuery,

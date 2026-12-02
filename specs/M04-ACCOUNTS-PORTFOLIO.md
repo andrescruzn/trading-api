@@ -68,9 +68,9 @@ Entregables:
 | **Saldo leído del exchange** cada `WALLET_SYNC_INTERVAL_SECONDS` (300 s) sumando los tipos de cuenta del exchange (`_EXTRA_BALANCE_TYPES`: Funding y Futuros en Binance); en live también se graba en `account_balances` con la misma hora para todos los activos | El P2P y los depósitos de Binance caen en Funding: sin sumarlo la conciliación del fondo daría diferencias. Grabar `account_balances` mantiene el 1 % de los agentes con el saldo real | Solo `fetch_balance()` (spot) · balances manuales |
 | Un activo que tenía saldo y ya no aparece se graba en 0; la moneda base se graba siempre | Si no, su último balance quedaría viejo y el agente seguiría viendo dinero que ya no está | Grabar todos los activos en 0 del exchange (cientos en Binance) |
 | **Precios por ticker público** (`fetch_tickers` de `ACTIVO/USDT`); un activo sin precio no suma y se avisa (`missing_prices`). Un fallo de precios no tumba la sincronización | Sin API key y siempre al día; el total nunca incluye un valor inventado | Velas de M2 (solo existen para los símbolos con agentes) |
-| La billetera es **siempre live** (desde el 2026-10-26; antes se aceptaba una cuenta paper de desarrollo) | Para probar sin dinero real está la testnet (`LIVE_USE_SANDBOX=true` con claves de testnet) | Cuenta paper como billetera |
+| La billetera es **siempre live** (desde el 2026-10-26; antes se aceptaba una cuenta paper de desarrollo) | Para probar sin dinero real están los **agentes sandbox** ([M7](M07-BOTS-SIGNALS.md), desde 2026-12-01): cada uno con su cuenta interna `mode = sandbox` y las claves de testnet `BINANCE_TESTNET_*` | Cuenta paper como billetera |
 | **API key de solo lectura** recomendada (sin permiso de retiro) | Los retiros los hacen los propietarios en el exchange; una API key filtrada no puede sacar dinero | Retiros automáticos por API |
-| `exchange_client.py` (helper compartido) arma el cliente ccxt con las credenciales del `.env`; lo usan el `LiveExecutor` y la billetera, y lanza `ExchangeClientError(code)` (subclase de `RuntimeError`; `EXCHANGE_CREDENTIALS_MISSING` si faltan) | Un solo sitio para leer credenciales y respetar `LIVE_USE_SANDBOX`; el `LiveExecutor` conserva sus mensajes | Copiar la lógica en la billetera |
+| `exchange_client.py` (helper compartido) arma el cliente ccxt con las credenciales del `.env`; lo usan el `LiveExecutor` y la billetera, y lanza `ExchangeClientError(code)` (subclase de `RuntimeError`; `EXCHANGE_CREDENTIALS_MISSING` si faltan) | Un solo sitio para leer credenciales: una cuenta `live` usa las de producción y una `sandbox` las de testnet (`set_sandbox_mode`, desde 2026-12-01); el `LiveExecutor` conserva sus mensajes | Copiar la lógica en la billetera |
 | `portfolio_snapshots` diferida: el modelo ORM existe (`infrastructure/portfolio_snapshot_model.py`, registrado en `models_registry.py` para que Alembic gestione el esquema completo), pero no hay entidad, repositorio ni servicio que la escriba | La tabla es por bot (`bot_id`, [M7](M07-BOTS-SIGNALS.md)), no por cuenta | Snapshots por cuenta |
 
 ## Avance
@@ -139,7 +139,7 @@ Entregables:
 
 Provider: `app/modules/accounts/providers/account_provider.py` → `AccountServiceFactory` (`ensure_platform_wallet`, `get_wallet`, `sync_wallet`) + `get_account_factory(session)` + `build_platform_wallet_ensurer(session)` (lo usan bots, fondo y seeds) + `build_live_wallet_checker(session)` (`CheckLiveWalletService` en `services/wallet/check_live_wallet_service.py`: `check()` → cuenta de la billetera o 409 `WALLET_CREDENTIALS_MISSING` / `WALLET_UNAVAILABLE` / `WALLET_EXCHANGE_AUTH_FAILED` / `WALLET_NOT_VERIFIED`; lo usa bots al crear e iniciar agentes reales). La regla es pura: `domain/platform_wallet_rules.py` → `live_block_code(credentials_configured, wallet)`, compartida con `GetWalletService`. El dueño de la cuenta de la billetera se resuelve con el primer super admin activo (`SqlAlchemyUserRepository`, import diferido).
 
-Credenciales: `exchange_client.platform_credentials_configured()` y `build_authenticated_client(account, exchange_repo)` leen `settings.BINANCE_API_KEY` / `BINANCE_API_SECRET`.
+Credenciales: `exchange_client.platform_credentials_configured()` y `build_authenticated_client(account, exchange_repo)` leen `settings.BINANCE_API_KEY` / `BINANCE_API_SECRET`; con `account.mode == "sandbox"`, `BINANCE_TESTNET_API_KEY` / `_SECRET` (`testnet_credentials_configured()`) contra la testnet. `CheckSandboxService` (`build_sandbox_checker`) revisa esas claves y Binance en `exchanges` antes de crear o iniciar un agente sandbox (códigos `SANDBOX_CREDENTIALS_MISSING`, `SANDBOX_EXCHANGE_MISSING`).
 
 ### Endpoints REST
 | Método | Ruta | Auth | Nota |
@@ -153,7 +153,7 @@ Routers registrados en `app/app_factory.py` (dentro de `api_routers`, con `prefi
 from app.modules.accounts.rest import wallet_router
 ```
 
-Settings: `BINANCE_API_KEY` / `BINANCE_API_SECRET` (vacías = billetera sin conectar), `WALLET_BASE_ASSET` (USDT), `WALLET_SYNC_INTERVAL_SECONDS` (300, mínimo 60), `LIVE_USE_SANDBOX` (testnet). Scheduler: `sync_platform_wallet()` en `scheduler_service.py`, llamado por `scheduler_runner.py` antes del ciclo de ejecución.
+Settings: `BINANCE_API_KEY` / `BINANCE_API_SECRET` (vacías = billetera sin conectar), `WALLET_BASE_ASSET` (USDT), `WALLET_SYNC_INTERVAL_SECONDS` (300, mínimo 60), `BINANCE_TESTNET_API_KEY` / `BINANCE_TESTNET_API_SECRET` (agentes sandbox; `LIVE_USE_SANDBOX` se quitó el 2026-12-01). Scheduler: `sync_platform_wallet()` en `scheduler_service.py`, llamado por `scheduler_runner.py` antes del ciclo de ejecución.
 
 ### Frontend (`frontend/src/modules/accounts/`)
 | Ruta | Archivo de ruta | Página / componentes |

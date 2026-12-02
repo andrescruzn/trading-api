@@ -125,7 +125,7 @@ def get_bot_performance(
 
 @router.get("/strategies", status_code=200)
 def list_strategy_track_record(
-    mode: str | None = Query(default=None, pattern="^(paper|live)$"),
+    mode: str | None = Query(default=None, pattern="^(paper|sandbox|live)$"),
     _identity: dict = Depends(token_required_actual),
     factory: OrderServiceFactory = Depends(get_factory),
 ):

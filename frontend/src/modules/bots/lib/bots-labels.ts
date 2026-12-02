@@ -32,10 +32,14 @@ const BOT_STATUS_VARIANTS: Record<BotStatus, BadgeVariant> = {
 	error: 'destructive',
 };
 
-/** Real opera con la billetera de Binance; demo, con dinero simulado. */
+/**
+ * Real opera con la billetera de Binance; sandbox, en la testnet de Binance
+ * (saldo ficticio); demo, con dinero simulado.
+ */
 const BOT_MODE_LABELS: Record<BotMode, string> = {
-	paper: 'Demo',
 	live: 'Real',
+	sandbox: 'Sandbox',
+	paper: 'Demo',
 };
 
 const BOT_STATUS_OPTIONS: SelectOption[] = Object.entries(
@@ -166,14 +170,36 @@ type BotCatalogs = {
 
 /**
  * Con qué dinero opera el agente: el real, con la billetera de Binance del
- * fondo; el demo, con el monto simulado que se escribió al crearlo.
+ * fondo; el sandbox, con su monto en la testnet; el demo, con el monto
+ * simulado que se escribió al crearlo.
  */
 function describeBotMoney(bot: Pick<Bot, 'mode' | 'demo_capital'>): string {
 	if (bot.mode === 'live') return 'Billetera de Binance';
+	if (bot.mode === 'sandbox') {
+		return bot.demo_capital
+			? `Testnet de Binance · ${formatPrice(bot.demo_capital)}`
+			: 'Testnet de Binance';
+	}
 	return bot.demo_capital
 		? `Dinero simulado · ${formatPrice(bot.demo_capital)}`
 		: 'Dinero simulado';
 }
+
+/**
+ * Lista de la que cuelga cada tipo de agente (raíz de la miga): reales en
+ * Inicio, sandbox en "Agentes sandbox" y demo en "Agentes demo". También
+ * decide el ítem marcado del sidebar.
+ */
+type AgentListPath = '/dashboard' | '/sandbox-agents' | '/demo-agents';
+
+const AGENT_LIST_CRUMBS: Record<
+	BotMode,
+	{ label: string; href: AgentListPath }
+> = {
+	live: { label: 'Inicio', href: '/dashboard' },
+	sandbox: { label: 'Agentes sandbox', href: '/sandbox-agents' },
+	paper: { label: 'Agentes demo', href: '/demo-agents' },
+};
 
 /** Nombre visible del agente (en la UI los bots se llaman agentes). */
 function describeBot(bot: Pick<Bot, 'id' | 'name'>): string {
@@ -189,6 +215,7 @@ function describeBotMarket(bot: Bot, catalogs: BotCatalogs): string {
 
 export type { BadgeVariant, BotCatalogs };
 export {
+	AGENT_LIST_CRUMBS,
 	BOT_MODE_LABELS,
 	BOT_MODE_OPTIONS,
 	BOT_STATUS_LABELS,

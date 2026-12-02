@@ -56,11 +56,14 @@ function orderNeedsStopPrice(type: string | null | undefined): boolean {
 	return type === 'stop' || type === 'stop_limit';
 }
 
-/** Orden live que sigue abierta en el exchange (paper se ejecuta al instante). */
+/**
+ * Orden que sigue abierta en el exchange: de un agente real o sandbox (las
+ * demo se ejecutan al instante).
+ */
 function isCancelable(order: Pick<Order, 'status' | 'meta'>): boolean {
 	return (
 		(order.status === 'sent' || order.status === 'partially_filled') &&
-		order.meta?.mode === 'live'
+		(order.meta?.mode === 'live' || order.meta?.mode === 'sandbox')
 	);
 }
 

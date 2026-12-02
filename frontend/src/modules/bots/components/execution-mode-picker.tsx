@@ -18,7 +18,7 @@ const MODES: BotExecutionMode[] = ['manual', 'approval', 'auto'];
 type ExecutionModePickerProps = {
 	value: BotExecutionMode;
 	onChange: (mode: BotExecutionMode) => void;
-	/** Modo de la cuenta: en live, Automático lleva un aviso. */
+	/** Modo de la cuenta: en live y sandbox, Automático lleva un aviso. */
 	accountMode?: BotMode;
 	disabled?: boolean;
 };
@@ -50,6 +50,10 @@ export function ExecutionModePicker({
 						mode === 'auto' && accountMode === 'live' ? (
 							<span className="text-xs text-destructive">
 								Envía órdenes con dinero real sin pedirte confirmación.
+							</span>
+						) : mode === 'auto' && accountMode === 'sandbox' ? (
+							<span className="text-xs text-muted-foreground">
+								Envía órdenes a la testnet de Binance sin pedirte confirmación.
 							</span>
 						) : undefined
 					}

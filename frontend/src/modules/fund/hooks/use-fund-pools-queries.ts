@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
 	getPool,
+	getPoolByBot,
 	getSettlementPreview,
 	listEligibleAgents,
 	listMyParticipations,
@@ -28,6 +29,19 @@ function usePoolQuery(poolId: number | null) {
 		queryKey: [...POOLS_QUERY_KEY, poolId],
 		queryFn: () => getPool(poolId as number),
 		enabled: !!poolId,
+		refetchInterval: POOLS_REFETCH_MS,
+	});
+}
+
+/**
+ * El fondo desde la pestaña Fondo del agente. Cuelga de `POOLS_QUERY_KEY`:
+ * abrir, asignar, liquidar o sacar dinero ya la invalidan.
+ */
+function usePoolByBotQuery(botId: number, enabled: boolean) {
+	return useQuery({
+		queryKey: [...POOLS_QUERY_KEY, 'by-bot', botId],
+		queryFn: () => getPoolByBot(botId),
+		enabled,
 		refetchInterval: POOLS_REFETCH_MS,
 	});
 }
@@ -66,6 +80,7 @@ export {
 	SETTLEMENT_PREVIEW_QUERY_KEY,
 	useEligibleAgentsQuery,
 	useMyParticipationsQuery,
+	usePoolByBotQuery,
 	usePoolQuery,
 	usePoolsQuery,
 	useSettlementPreviewQuery,

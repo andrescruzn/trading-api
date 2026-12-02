@@ -21,9 +21,11 @@
 #
 # NOTAS:
 # - En la UI los bots se llaman "agentes"; los mensajes usan esa palabra.
-# - Agentes reales (`mode=live`, billetera de Binance) y demo (`mode=paper`,
-#   dinero simulado con `demo_capital`) conviven: Inicio lista los reales y
-#   "Agentes demo" los demo, con el filtro `mode`.
+# - Agentes reales (`mode=live`, billetera de Binance), sandbox
+#   (`mode=sandbox`, testnet de Binance con `demo_capital`) y demo
+#   (`mode=paper`, dinero simulado con `demo_capital`) conviven: Inicio lista
+#   los reales, "Agentes sandbox" los sandbox y "Agentes demo" los demo, con
+#   el filtro `mode`.
 # - Un usuario solo ve y opera bots de sus cuentas (`owner_id`); para un
 #   bot ajeno la respuesta es 404, igual que si no existiera.
 # - `GET /bots/shared` va antes de `GET /bots/{bot_id}`: si no, "shared"
@@ -140,7 +142,7 @@ def list_bots(
     account_id: int | None = Query(default=None, gt=0),
     mine: bool = Query(default=False, description="Solo los bots de mis cuentas (también para admin)."),
     status: str | None = Query(default=None, description="running | paused | stopped | error"),
-    mode: str | None = Query(default=None, description="paper | live"),
+    mode: str | None = Query(default=None, description="paper | sandbox | live"),
     user_id: int | None = Query(default=None, gt=0, description="Solo admin: dueño de las cuentas."),
     page: int | None = Query(default=None, ge=1, description="Activa la respuesta paginada."),
     page_size: int = Query(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),

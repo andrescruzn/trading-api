@@ -28,6 +28,7 @@ import {
 	strategyRiskFraction,
 	strategyTimeframe,
 } from '@/modules/bots/lib/agent-wizard';
+import { AGENT_LIST_CRUMBS } from '@/modules/bots/lib/bots-labels';
 import { useFeatureSetsQuery } from '@/modules/features/hooks/use-features-queries';
 import { INDICATOR_GROUP_LABELS } from '@/modules/features/lib/features-labels';
 import {
@@ -67,7 +68,7 @@ const agentSchema = z.object({
 	symbol_id: requiredSelectField('Elige qué quieres operar'),
 	strategy_id: requiredSelectField('Elige una estrategia'),
 	feature_set_id: requiredSelectField('Elige un conjunto de indicadores'),
-	// Solo los agentes demo llevan monto (ver `agentSchemaFor`).
+	// Solo los agentes sandbox y demo llevan monto (ver `agentSchemaFor`).
 	demo_capital: z.string(),
 	name: z
 		.string()
@@ -81,7 +82,10 @@ const agentSchema = z.object({
 type AgentFormInput = z.input<typeof agentSchema>;
 type AgentFormValues = z.output<typeof agentSchema>;
 
-/** El demo exige un monto válido; el real opera con la billetera y no lleva monto. */
+/**
+ * Sandbox y demo exigen un monto válido; el real opera con la billetera y su
+ * dinero sale del fondo, así que no lleva monto.
+ */
 function agentSchemaFor(mode: BotMode) {
 	if (mode === 'live') return agentSchema;
 	return agentSchema.extend({
@@ -111,7 +115,7 @@ const STEPS = [
 	{
 		title: '¿Con qué dinero?',
 		description:
-			'Un agente real opera la billetera de Binance; uno demo, un monto simulado.',
+			'Un agente real opera la billetera de Binance; uno sandbox, un monto en la testnet; uno demo, un monto simulado.',
 		fields: ['demo_capital'],
 	},
 	{
@@ -142,16 +146,28 @@ function SummaryRow({
 
 const routeApi = getRouteApi('/_app/agents/new');
 
+/** Título del asistente según el tipo (el real es el agente por defecto). */
+const NEW_AGENT_TITLES: Record<BotMode, string> = {
+	live: 'Nuevo agente',
+	sandbox: 'Nuevo agente sandbox',
+	paper: 'Nuevo agente demo',
+};
+
+/** Resumen del dinero en el stepper y en la revisión. */
+function moneySummary(mode: BotMode, capital: string | undefined) {
+	if (mode === 'live') return 'Billetera de Binance';
+	if (!capital) return undefined;
+	return mode === 'sandbox'
+		? `${formatPrice(capital)} en la testnet`
+		: `${formatPrice(capital)} simulados`;
+}
+
 export function AgentNewPage() {
 	const search = routeApi.useSearch();
 	const mode: BotMode = search.mode ?? 'live';
-	const isDemo = mode === 'paper';
-	usePageBreadcrumb([
-		isDemo
-			? { label: 'Agentes demo', href: '/demo-agents' }
-			: { label: 'Inicio', href: '/dashboard' },
-		{ label: isDemo ? 'Nuevo agente demo' : 'Nuevo agente' },
-	]);
+	const isLive = mode === 'live';
+	const listCrumb = AGENT_LIST_CRUMBS[mode];
+	usePageBreadcrumb([listCrumb, { label: NEW_AGENT_TITLES[mode] }]);
 	const navigate = useNavigate();
 	const symbolsQuery = useSymbolsQuery({ is_active: true });
 	const timeframesQuery = useTimeframesQuery();
@@ -170,7 +186,7 @@ export function AgentNewPage() {
 			symbol_id: search.symbol_id ? String(search.symbol_id) : null,
 			strategy_id: search.strategy_id ? String(search.strategy_id) : null,
 			feature_set_id: null,
-			demo_capital: isDemo ? '10000' : '',
+			demo_capital: isLive ? '' : '10000',
 			name: '',
 			start_now: true,
 			execution_mode: 'manual',
@@ -199,9 +215,9 @@ export function AgentNewPage() {
 	const isSubmitting = createMutation.isPending || transitionMutation.isPending;
 	// Un agente real necesita la billetera de Binance lista (llaves y una
 	// sincronización OK); el backend también lo valida al crear e iniciar.
-	const walletQuery = useWalletQuery({ enabled: !isDemo });
+	const walletQuery = useWalletQuery({ enabled: isLive });
 	const walletIssue =
-		!isDemo && walletQuery.data && !walletQuery.data.live_ready
+		isLive && walletQuery.data && !walletQuery.data.live_ready
 			? walletQuery.data.live_block_msg
 			: null;
 
@@ -246,7 +262,7 @@ export function AgentNewPage() {
 				feature_set_id: Number(formValues.feature_set_id),
 				timeframe_id: timeframe.id,
 				mode,
-				demo_capital: isDemo ? Number(formValues.demo_capital) : undefined,
+				demo_capital: isLive ? undefined : Number(formValues.demo_capital),
 				risk_params: { risk_pct: riskFraction },
 				execution_mode: formValues.execution_mode,
 			},
@@ -297,11 +313,7 @@ export function AgentNewPage() {
 		{ title: 'Cómo opera', summary: strategy?.name },
 		{
 			title: 'Con qué dinero',
-			summary: isDemo
-				? values.demo_capital
-					? `${formatPrice(values.demo_capital)} simulados`
-					: undefined
-				: 'Billetera de Binance',
+			summary: moneySummary(mode, values.demo_capital),
 		},
 		{ title: 'Revisar' },
 	];
@@ -312,9 +324,7 @@ export function AgentNewPage() {
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-xl font-semibold">
-					{isDemo ? 'Nuevo agente demo' : 'Nuevo agente'}
-				</h1>
+				<h1 className="text-xl font-semibold">{NEW_AGENT_TITLES[mode]}</h1>
 				<p className="text-sm text-muted-foreground">
 					Un agente vigila un símbolo, aplica una estrategia y le pide a la IA
 					que confirme cada operación. Solo propone las que cumplen la regla del
@@ -402,7 +412,6 @@ export function AgentNewPage() {
 										currency={currency}
 										perpetual={perpetual}
 										walletIssue={walletIssue}
-										sandbox={walletQuery.data?.sandbox ?? false}
 										capital={field.value}
 										onCapitalChange={field.onChange}
 										capitalError={fieldState.error?.message}
@@ -436,9 +445,7 @@ export function AgentNewPage() {
 									</SummaryRow>
 									<SummaryRow label="Dinero">
 										<span className="inline-flex items-center gap-2">
-											{isDemo
-												? `${formatPrice(values.demo_capital)} simulados`
-												: 'Billetera de Binance'}
+											{moneySummary(mode, values.demo_capital) ?? '—'}
 											<BotModeBadge mode={mode} />
 										</span>
 									</SummaryRow>
@@ -533,10 +540,7 @@ export function AgentNewPage() {
 					</CardContent>
 					<CardFooter className="justify-between gap-2 border-t">
 						{step === 0 ? (
-							<Button
-								variant="ghost"
-								render={<Link to={isDemo ? '/demo-agents' : '/dashboard'} />}
-							>
+							<Button variant="ghost" render={<Link to={listCrumb.href} />}>
 								Cancelar
 							</Button>
 						) : (

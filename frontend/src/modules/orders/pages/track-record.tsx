@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { usePageBreadcrumb } from '@/modules/app-shell/hooks/use-page-breadcrumb';
+import { BotModeBadge } from '@/modules/bots/components/bot-badges';
 import { SharedAgentsSection } from '@/modules/bots/components/shared-agents-section';
 import type { StrategyTrackRecord } from '@/modules/orders/api/orders.api';
 import { useStrategyTrackRecordQuery } from '@/modules/orders/hooks/use-orders-queries';
@@ -10,14 +11,14 @@ import {
 import { OptionSelect } from '@/modules/shared/components/option-select';
 import { PageListHeader } from '@/modules/shared/components/page-list-header';
 import { formatNumber, formatPercent } from '@/modules/shared/lib/format';
-import { Badge } from '@/modules/ui/components/badge';
 import { cn } from '@/modules/ui/lib/utils';
 
 const ALL = 'all';
 
 const MODE_OPTIONS = [
-	{ value: ALL, label: 'Reales y demo' },
+	{ value: ALL, label: 'Todos los tipos' },
 	{ value: 'live', label: 'Solo reales' },
+	{ value: 'sandbox', label: 'Solo sandbox' },
 	{ value: 'paper', label: 'Solo demo' },
 ];
 
@@ -47,11 +48,7 @@ const columns: DataTableColumn<StrategyTrackRecord>[] = [
 	{
 		id: 'mode',
 		header: 'Tipo',
-		cell: (row) => (
-			<Badge variant={row.mode === 'live' ? 'destructive' : 'secondary'}>
-				{row.mode === 'live' ? 'Real' : 'Demo'}
-			</Badge>
-		),
+		cell: (row) => <BotModeBadge mode={row.mode} />,
 	},
 	{
 		id: 'agents',
@@ -107,7 +104,7 @@ export function TrackRecordPage() {
 	usePageBreadcrumb([{ label: 'Explorar' }, { label: 'Track record' }]);
 	const [mode, setMode] = useState(ALL);
 	const trackRecordQuery = useStrategyTrackRecordQuery(
-		mode === ALL ? undefined : (mode as 'paper' | 'live'),
+		mode === ALL ? undefined : (mode as 'paper' | 'sandbox' | 'live'),
 	);
 
 	return (

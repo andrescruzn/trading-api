@@ -24,10 +24,22 @@ export function BotStatusBadge({ status }: { status: BotStatus }) {
 	);
 }
 
-/** Real va resaltado: opera con el dinero de la billetera de Binance. */
+/**
+ * Real va resaltado (dinero de la billetera de Binance); sandbox, con borde
+ * (testnet, saldo ficticio); demo, apagado (dinero simulado).
+ */
+const BOT_MODE_VARIANTS: Record<
+	BotMode,
+	'destructive' | 'outline' | 'secondary'
+> = {
+	live: 'destructive',
+	sandbox: 'outline',
+	paper: 'secondary',
+};
+
 export function BotModeBadge({ mode }: { mode: BotMode }) {
 	return (
-		<Badge variant={mode === 'live' ? 'destructive' : 'secondary'}>
+		<Badge variant={BOT_MODE_VARIANTS[mode] ?? 'secondary'}>
 			{BOT_MODE_LABELS[mode] ?? mode}
 		</Badge>
 	);

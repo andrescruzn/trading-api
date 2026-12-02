@@ -127,7 +127,7 @@ type BotPerformance = {
 type StrategyTrackRecord = {
 	strategy_id: number;
 	strategy_name: string;
-	mode: 'paper' | 'live';
+	mode: 'paper' | 'sandbox' | 'live';
 	agents: number;
 	trades: number;
 	wins: number;
@@ -190,7 +190,9 @@ function getBotPerformance(botId: number) {
 	return api.get<BotPerformance>('/performance', { bot_id: botId });
 }
 
-function listStrategyTrackRecord(filters: { mode?: 'paper' | 'live' } = {}) {
+function listStrategyTrackRecord(
+	filters: { mode?: 'paper' | 'sandbox' | 'live' } = {},
+) {
 	return api.get<StrategyTrackRecord[]>('/performance/strategies', filters);
 }
 

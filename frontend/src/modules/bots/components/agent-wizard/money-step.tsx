@@ -1,6 +1,7 @@
 import {
 	IconFlask,
 	IconInfoCircle,
+	IconNetwork,
 	IconWallet,
 	IconWalletOff,
 } from '@tabler/icons-react';
@@ -22,17 +23,15 @@ import {
 import { Input } from '@/modules/ui/components/input';
 
 type MoneyStepProps = {
-	/** `live` = agente real · `paper` = agente demo. */
+	/** `live` = agente real · `sandbox` = testnet de Binance · `paper` = agente demo. */
 	mode: BotMode;
 	/** Moneda de cotización del símbolo elegido. */
 	currency: string;
-	/** El símbolo es un perpetuo: en real opera en la billetera de Futuros. */
+	/** El símbolo es un perpetuo: en real y sandbox opera en Futuros. */
 	perpetual?: boolean;
 	/** Solo real: por qué la billetera de Binance no está lista (bloquea crear). */
 	walletIssue?: string | null;
-	/** Solo real: el servidor opera en la testnet de Binance (saldo ficticio). */
-	sandbox?: boolean;
-	/** Solo demo: monto escrito (texto del input). */
+	/** Sandbox y demo: monto escrito (texto del input). */
 	capital?: string;
 	onCapitalChange?: (value: string) => void;
 	capitalError?: string;
@@ -60,17 +59,55 @@ function Explainer({
 	);
 }
 
+/** Monto propio de un agente sandbox o demo, con lo que arriesga por operación. */
+function CapitalField({
+	currency,
+	capital,
+	onCapitalChange,
+	capitalError,
+}: Pick<
+	MoneyStepProps,
+	'currency' | 'capital' | 'onCapitalChange' | 'capitalError'
+>) {
+	const capitalNumber = Number(capital);
+	return (
+		<Field data-invalid={!!capitalError}>
+			<FieldLabel htmlFor="agent-capital" required>
+				Monto con el que opera ({currency})
+			</FieldLabel>
+			<Input
+				id="agent-capital"
+				type="number"
+				inputMode="decimal"
+				min="1"
+				value={capital}
+				aria-invalid={!!capitalError}
+				onChange={(event) => onCapitalChange?.(event.target.value)}
+				className="sm:max-w-xs"
+			/>
+			<FieldDescription>
+				Con la regla del 1 %, cada operación arriesga como máximo{' '}
+				{capitalNumber > 0
+					? `${formatNumber(capitalNumber * 0.01)} ${currency}`
+					: '—'}
+				.
+			</FieldDescription>
+			{capitalError && <FieldError errors={[{ message: capitalError }]} />}
+		</Field>
+	);
+}
+
 /**
- * Paso 3: con qué dinero opera el agente. Un agente real usa la billetera de
- * Binance (la única de la plataforma) con lo que se le asigne desde el fondo;
- * uno demo, el monto simulado que se escribe aquí.
+ * Paso 3: con qué dinero opera el agente. Cada tipo tiene su explicación:
+ * - real: la billetera de Binance, con lo que se le asigne en su pestaña Fondo;
+ * - sandbox: la testnet de Binance, con el monto que se escribe aquí;
+ * - demo: dinero simulado, con el monto que se escribe aquí.
  */
 export function MoneyStep({
 	mode,
 	currency,
 	perpetual = false,
 	walletIssue,
-	sandbox = false,
 	capital = '',
 	onCapitalChange,
 	capitalError,
@@ -83,8 +120,8 @@ export function MoneyStep({
 					title="Billetera de Binance"
 				>
 					Opera con la billetera de Binance de la plataforma. Su capital es el
-					dinero que le asignes desde Administración → Fondo → Agentes del
-					fondo: sin asignación no genera señales.
+					dinero que le asignes desde la pestaña Fondo del agente, una vez
+					creado: sin dinero asignado no genera señales.
 				</Explainer>
 				{walletIssue && (
 					<Alert variant="destructive">
@@ -98,27 +135,48 @@ export function MoneyStep({
 						</AlertDescription>
 					</Alert>
 				)}
-				{sandbox ? (
-					// LIVE_USE_SANDBOX: mismo circuito real, pero contra la testnet
-					<Alert>
-						<IconFlask />
-						<AlertTitle>Este agente opera en la testnet de Binance</AlertTitle>
-						<AlertDescription>
-							Sus órdenes van a la red de pruebas de Binance, con saldo
-							ficticio: no se mueve dinero real.
-							{perpetual &&
-								' Este símbolo es un perpetuo: en la testnet, Spot y Futuros usan claves distintas, así que solo funciona si las claves del servidor son de la testnet de Futuros.'}
-						</AlertDescription>
-					</Alert>
-				) : (
+				<Alert>
+					<IconInfoCircle />
+					<AlertTitle>Este agente opera con dinero real</AlertTitle>
+					<AlertDescription>
+						Sus órdenes se envían a Binance. Si quieres probar la estrategia
+						primero, crea un agente sandbox o uno demo.
+						{perpetual &&
+							' Este símbolo es un perpetuo: opera en la billetera de Futuros de Binance, sin apalancamiento (1x) y solo comprando. Pasa USDT de Spot a Futuros antes de iniciarlo.'}
+					</AlertDescription>
+				</Alert>
+			</div>
+		);
+	}
+
+	const field = (
+		<CapitalField
+			currency={currency}
+			capital={capital}
+			onCapitalChange={onCapitalChange}
+			capitalError={capitalError}
+		/>
+	);
+
+	if (mode === 'sandbox') {
+		return (
+			<div className="flex flex-col gap-4">
+				<Explainer
+					icon={<IconNetwork className="size-5" />}
+					title="Testnet de Binance"
+				>
+					Sus órdenes llegan de verdad a la red de pruebas de Binance, con saldo
+					ficticio: pruebas el circuito real completo sin dinero real y sin
+					tocar el fondo. El monto que escribas es con el que calcula el 1 %.
+				</Explainer>
+				{field}
+				{perpetual && (
 					<Alert>
 						<IconInfoCircle />
-						<AlertTitle>Este agente opera con dinero real</AlertTitle>
+						<AlertTitle>Este símbolo es un perpetuo</AlertTitle>
 						<AlertDescription>
-							Sus órdenes se envían a Binance. Si quieres probar la estrategia
-							primero, crea un agente demo.
-							{perpetual &&
-								' Este símbolo es un perpetuo: opera en la billetera de Futuros de Binance, sin apalancamiento (1x) y solo comprando. Pasa USDT de Spot a Futuros antes de iniciarlo.'}
+							En la testnet, Spot y Futuros usan claves distintas: solo funciona
+							si las claves de testnet del servidor son de Futuros.
 						</AlertDescription>
 					</Alert>
 				)}
@@ -126,39 +184,16 @@ export function MoneyStep({
 		);
 	}
 
-	const capitalNumber = Number(capital);
 	return (
 		<div className="flex flex-col gap-4">
 			<Explainer
 				icon={<IconFlask className="size-5" />}
 				title="Dinero simulado"
 			>
-				El agente demo no toca la billetera ni el fondo: opera con el monto que
-				escribas y ves cómo le iría a la estrategia.
+				El agente demo no toca Binance, la billetera ni el fondo: opera con el
+				monto que escribas y ves cómo le iría a la estrategia.
 			</Explainer>
-			<Field data-invalid={!!capitalError}>
-				<FieldLabel htmlFor="agent-demo-capital" required>
-					Monto a invertir ({currency})
-				</FieldLabel>
-				<Input
-					id="agent-demo-capital"
-					type="number"
-					inputMode="decimal"
-					min="1"
-					value={capital}
-					aria-invalid={!!capitalError}
-					onChange={(event) => onCapitalChange?.(event.target.value)}
-					className="sm:max-w-xs"
-				/>
-				<FieldDescription>
-					Con la regla del 1 %, cada operación arriesga como máximo{' '}
-					{capitalNumber > 0
-						? `${formatNumber(capitalNumber * 0.01)} ${currency}`
-						: '—'}
-					.
-				</FieldDescription>
-				{capitalError && <FieldError errors={[{ message: capitalError }]} />}
-			</Field>
+			{field}
 		</div>
 	);
 }

@@ -3,12 +3,14 @@
 # ======================================================================
 # app/modules/orders/execution/live_executor.py
 #
-# Ejecutor de órdenes en modo live (exchange real via ccxt).
+# Ejecutor de órdenes en el exchange (ccxt): agentes reales (producción) y
+# sandbox (testnet de Binance).
 #
 # Flujo de ejecución:
 # 1. Obtener la cuenta del bot (para exchange y credenciales)
-# 2. Inicializar cliente ccxt con las credenciales de la billetera de
-#    Binance (BINANCE_API_KEY / BINANCE_API_SECRET del .env)
+# 2. Inicializar cliente ccxt según el modo de la cuenta: la billetera de
+#    Binance (BINANCE_API_KEY / BINANCE_API_SECRET) o, en una cuenta
+#    sandbox, la testnet (BINANCE_TESTNET_API_KEY / _SECRET + set_sandbox_mode)
 # 4. Enviar la orden al exchange
 # 5. Traducir la respuesta al estado real (filled / partially_filled / sent)
 #
@@ -36,8 +38,8 @@
 # revisan los mínimos de cantidad y de valor. La orden queda con la cantidad
 # que de verdad se envió (`order.qty`), y el llamador la guarda.
 #
-# LIVE_USE_SANDBOX=true usa la testnet del exchange (set_sandbox_mode):
-# permite probar todo el circuito live sin dinero real.
+# Los agentes sandbox prueban todo este circuito sin dinero real; conviven
+# con los reales porque cada cuenta decide a qué red va (exchange_client.py).
 # ======================================================================
 
 from __future__ import annotations
@@ -297,7 +299,7 @@ class LiveExecutor(ExecutorInterface):
         """Cliente ccxt autenticado con las credenciales de la cuenta del bot."""
         # 1. Obtener cuenta del bot
         if bot.account_id is None:
-            raise RuntimeError("El agente real no está ligado a la billetera de Binance.")
+            raise RuntimeError("El agente no está ligado a una cuenta de Binance.")
 
         account = self._account_repo.get_by_id(bot.account_id)
         if account is None:
@@ -306,7 +308,7 @@ class LiveExecutor(ExecutorInterface):
             )
 
         # 2. Cliente ccxt con las credenciales de la billetera (helper
-        #    compartido con la billetera de la plataforma; respeta LIVE_USE_SANDBOX)
+        #    compartido con la billetera; una cuenta sandbox va a la testnet)
         return build_authenticated_client(account, self._exchange_repo)
 
     @staticmethod

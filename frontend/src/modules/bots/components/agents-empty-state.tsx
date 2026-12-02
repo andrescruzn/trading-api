@@ -30,12 +30,17 @@ const HOW_IT_WORKS = [
 	},
 ];
 
-/** Lo que cambia entre la bienvenida de agentes reales y la de agentes demo. */
+/** Lo que cambia entre la bienvenida de cada tipo de agente. */
 const COPY: Record<BotMode, { title: string; text: string; cta: string }> = {
 	live: {
 		title: 'Crea tu primer agente',
-		text: 'Un agente opera por ti sin emociones: aplica una estrategia sobre un símbolo y solo propone operaciones que pasan reglas objetivas. Los agentes reales operan con la billetera de Binance y con el dinero que les asignes desde el fondo.',
+		text: 'Un agente opera por ti sin emociones: aplica una estrategia sobre un símbolo y solo propone operaciones que pasan reglas objetivas. Los agentes reales operan con la billetera de Binance y con el dinero que les asignes en su pestaña Fondo.',
 		cta: 'Crear agente',
+	},
+	sandbox: {
+		title: 'Crea tu primer agente sandbox',
+		text: 'Un agente sandbox opera igual que uno real, pero en la testnet de Binance: sus órdenes llegan de verdad a la red de pruebas, con saldo ficticio. Sirve para probar el circuito completo sin dinero real y sin tocar el fondo.',
+		cta: 'Crear agente sandbox',
 	},
 	paper: {
 		title: 'Crea tu primer agente demo',
@@ -54,10 +59,12 @@ export function AgentsEmptyState({ mode }: { mode: BotMode }) {
 	const isStaff = useHasRole(STAFF_ROLES);
 	const copy = COPY[mode];
 
-	if (!canManage && mode === 'paper') {
+	if (!canManage && mode !== 'live') {
 		return (
 			<p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-				Aún no hay agentes demo.
+				{mode === 'sandbox'
+					? 'Aún no hay agentes sandbox.'
+					: 'Aún no hay agentes demo.'}
 			</p>
 		);
 	}

@@ -5,8 +5,11 @@ import type { PageParams, Paginated } from '@/modules/shared/types/api';
 // Tipos (reflejan el JSON del backend tal cual, en snake_case)
 // ======================================================================
 
-/** `live` = agente real (billetera de Binance) · `paper` = agente demo (dinero simulado). */
-type BotMode = 'paper' | 'live';
+/**
+ * `live` = agente real (billetera de Binance) · `sandbox` = testnet de Binance
+ * (órdenes de verdad con saldo ficticio) · `paper` = agente demo (dinero simulado).
+ */
+type BotMode = 'paper' | 'sandbox' | 'live';
 type BotStatus = 'running' | 'stopped' | 'paused' | 'error';
 type BotTransition = 'start' | 'pause' | 'stop';
 

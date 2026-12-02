@@ -20,16 +20,24 @@ type StatusFilter = 'all' | 'active' | 'stopped';
 const ACTIVE_STATUSES: BotStatus[] = ['running', 'paused'];
 
 type AgentsBoardProps = {
-	/** `live` = agentes reales (Inicio) · `paper` = agentes demo. */
+	/** `live` = agentes reales (Inicio) · `sandbox` = testnet · `paper` = agentes demo. */
 	mode: BotMode;
 	/** Lo que se ve cuando aún no hay agentes de este tipo. */
 	emptyState: ReactNode;
 };
 
+/** Título de la lista según el tipo de agente. */
+const BOARD_TITLES: Record<BotMode, string> = {
+	live: 'Agentes reales',
+	sandbox: 'Agentes sandbox',
+	paper: 'Agentes demo',
+};
+
 /**
- * Lista de agentes de un tipo (reales o demo) con sus números y el filtro por
- * estado. Los dos tipos conviven: Inicio muestra los reales y "Agentes demo"
- * los de dinero simulado, cada uno con su propia lista.
+ * Lista de agentes de un tipo (reales, sandbox o demo) con sus números y el
+ * filtro por estado. Los tres tipos conviven, cada uno con su propia lista:
+ * Inicio muestra los reales, "Agentes sandbox" los de la testnet y "Agentes
+ * demo" los de dinero simulado.
  */
 export function AgentsBoard({ mode, emptyState }: AgentsBoardProps) {
 	const botsQuery = useBotsByModeQuery(mode);
@@ -65,7 +73,7 @@ export function AgentsBoard({ mode, emptyState }: AgentsBoardProps) {
 		if (filter === 'stopped') return !ACTIVE_STATUSES.includes(bot.status);
 		return true;
 	});
-	const simulatedTotal = bots.reduce(
+	const ownCapitalTotal = bots.reduce(
 		(sum, bot) => sum + Number(bot.demo_capital ?? 0),
 		0,
 	);
@@ -79,17 +87,25 @@ export function AgentsBoard({ mode, emptyState }: AgentsBoardProps) {
 					value={`${activeBots.length} / ${bots.length}`}
 					hint={`${runningCount} analizando · ${activeBots.length - runningCount} en pausa`}
 				/>
-				{mode === 'paper' ? (
+				{mode === 'paper' && (
 					<StatCard
 						label="Dinero simulado"
-						value={formatPrice(simulatedTotal)}
+						value={formatPrice(ownCapitalTotal)}
 						hint="Suma de lo que se puso en cada agente demo"
 					/>
-				) : (
+				)}
+				{mode === 'sandbox' && (
+					<StatCard
+						label="Saldo de prueba"
+						value={formatPrice(ownCapitalTotal)}
+						hint="Suma de los montos de cada agente sandbox en la testnet de Binance"
+					/>
+				)}
+				{mode === 'live' && (
 					<StatCard
 						label="Dinero"
 						value="Billetera de Binance"
-						hint="Cada agente opera con lo que se le asigna desde el fondo"
+						hint="Cada agente opera con el dinero que le asignes en su pestaña Fondo"
 					/>
 				)}
 			</div>
@@ -106,9 +122,7 @@ export function AgentsBoard({ mode, emptyState }: AgentsBoardProps) {
 			)}
 
 			<div className="flex flex-wrap items-center justify-between gap-3">
-				<h2 className="text-lg font-semibold">
-					{mode === 'paper' ? 'Agentes demo' : 'Agentes reales'}
-				</h2>
+				<h2 className="text-lg font-semibold">{BOARD_TITLES[mode]}</h2>
 				<Tabs
 					value={filter}
 					onValueChange={(value) => setFilter(value as StatusFilter)}

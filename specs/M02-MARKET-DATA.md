@@ -261,7 +261,7 @@ Desde 2026-10-19, después de `run_cycle()` el scheduler corre `run_execution_cy
 - **Tickers: spot y perpetuos no van juntos.** `fetch_tickers` de ccxt lanza `BadRequest ("symbols must be of the same type")` si una llamada mezcla `BTC/USDT` y `XAU/USDT:USDT`; `CcxtTickerGateway` hace una llamada por tipo (con `is_perpetual()`). La de perpetuos descarga todos los tickers USDⓈ-M de Binance y ccxt filtra los pedidos.
 - **Tickers: `percentage` viene en %** (2.5 = +2,5 %), no en fracción; el gateway lo divide entre 100 para que `change_24h` siga la convención de `ret_30d`.
 - **Tickers: un símbolo que Binance dejó de listar** haría fallar el lote entero; el gateway filtra contra `load_markets()` antes de pedirlos.
-- **Tickers siempre de producción:** el cliente público del explorador ignora `LIVE_USE_SANDBOX` (son precios de referencia).
+- **Tickers siempre de producción:** el cliente público del explorador nunca usa la testnet (son precios de referencia), ni siquiera para los agentes sandbox.
 
 ### Patrones clave M2
 - `Decimal(str(model.tick_size))` — para convertir NUMERIC a Decimal sin errores float

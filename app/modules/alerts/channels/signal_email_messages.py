@@ -21,7 +21,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.common.utils import utc_to_bogota
-from app.modules.alerts.channels.telegram_messages import format_number
+from app.modules.alerts.channels.telegram_messages import agent_mode_label, format_number
 
 _PENDING_TITLE = {"buy": "Compra por aprobar", "sell": "Venta por aprobar"}
 _SHARED_TITLE = {"buy": "Compra", "sell": "Venta"}
@@ -54,7 +54,7 @@ def pending_signal_email(
         ("Take profit", _price(take_profit)),
         ("Riesgo/beneficio", f"{format_number(rr_ratio, 1)}:1"),
         ("Tamaño", f"{format_number(position_size, 6)} {base_asset}".strip()),
-        ("Agente", f"{agent_name} · {'Live' if mode == 'live' else 'Paper'}"),
+        ("Agente", f"{agent_name} · {agent_mode_label(mode)}"),
     ]
     if expires_at is not None:
         details.append(("Decide antes de", f"{utc_to_bogota(expires_at):%H:%M} (hora de Bogotá)"))

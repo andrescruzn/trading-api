@@ -4,8 +4,10 @@
 # app/modules/bots/services/bots/create_bot_service.py
 #
 # Crea un nuevo bot (un "agente" en la UI) sobre un símbolo, estrategia,
-# timeframe y conjunto de indicadores. Hay dos tipos que conviven:
+# timeframe y conjunto de indicadores. Hay tres tipos que conviven:
 # - real (`live`): opera la billetera única de Binance.
+# - sandbox (`sandbox`): órdenes a la testnet de Binance, con el monto que
+#   se escribe al crearlo (no entra al fondo).
 # - demo (`paper`): dinero simulado con el monto que se escribe al crearlo.
 # ======================================================================
 
@@ -30,6 +32,7 @@ from app.modules.features.domain.feature_set_repository import FeatureSetReposit
 from app.modules.features.domain.indicator_catalog import is_compatible, outputs_for
 from app.modules.bots.services.bots.live_perpetual_rule import perpetual_taken_by_other
 from app.modules.bots.services.bots.live_wallet_rule import LiveWalletChecker, check_live_wallet
+from app.modules.bots.services.bots.sandbox_rule import SandboxChecker, check_sandbox
 from app.modules.market.domain.ccxt_exchanges import is_perpetual
 from app.modules.market.domain.symbol_repository import SymbolRepository
 from app.modules.market.domain.timeframe_repository import TimeframeRepository
@@ -54,6 +57,11 @@ class CreateBotService:
     - Agente demo (`paper`): exige un monto > 0. Se le crea una cuenta de
       práctica interna con ese monto como balance inicial, en la moneda de
       cotización del símbolo; no toca la billetera ni el fondo.
+    - Agente sandbox (`sandbox`): igual que el demo (monto propio, cuenta
+      interna `mode = sandbox`), pero sus órdenes van a la testnet de
+      Binance; exige las claves de testnet (sandbox_rule.py). Un perpetuo
+      sandbox: uno solo por símbolo (comparten la cuenta de Futuros de la
+      testnet).
     - El conjunto de indicadores debe calcular todo lo que piden las
       reglas de la estrategia.
     - Regla del 1 %: risk_pct en risk_params debe ser > 0 y <= 0.01.
@@ -71,6 +79,7 @@ class CreateBotService:
         timeframe_repo: TimeframeRepository,
         feature_set_repo: FeatureSetRepository,
         check_live_wallet: LiveWalletChecker,
+        check_sandbox: SandboxChecker,
         history_repo: BotHistoryRepository,
     ):
         self._repo = repo
@@ -81,6 +90,7 @@ class CreateBotService:
         self._timeframe_repo = timeframe_repo
         self._feature_set_repo = feature_set_repo
         self._check_live_wallet = check_live_wallet
+        self._check_sandbox = check_sandbox
         self._history_repo = history_repo
 
     def create(
@@ -122,7 +132,7 @@ class CreateBotService:
         if not Bot.is_valid_risk_pct(risk_params.get("risk_pct")):
             return ServiceResult.fail(code="BOT_INVALID_RISK_PCT", http_status=422)
 
-        if mode == "paper":
+        if bot.has_own_capital():
             if demo_capital is None or not 0 < demo_capital <= MAX_DEMO_CAPITAL:
                 return ServiceResult.fail(code="BOT_INVALID_DEMO_CAPITAL", http_status=422)
         elif demo_capital is not None:
@@ -155,23 +165,39 @@ class CreateBotService:
             return ServiceResult.fail(code="BOT_FEATURE_SET_INCOMPATIBLE", http_status=422)
 
         # ------------------------------------------------------------------
-        # Dinero: billetera de Binance (real) o cuenta de práctica (demo)
+        # Dinero: billetera de Binance (real) o cuenta interna (sandbox, demo)
         # ------------------------------------------------------------------
+        sandbox_exchange_id: int | None = None
+        if mode == "sandbox":
+            sandbox_check = check_sandbox(self._check_sandbox)
+            if not sandbox_check.success:
+                return sandbox_check
+            sandbox_exchange_id = sandbox_check.data
+            if is_perpetual(symbol.symbol) and perpetual_taken_by_other(
+                self._repo, mode="sandbox", symbol_id=symbol.id
+            ):
+                return ServiceResult.fail(code="BOT_PERPETUAL_SANDBOX_TAKEN", http_status=409)
+
         if mode == "live":
             wallet_check = check_live_wallet(self._check_live_wallet)
             if not wallet_check.success:
                 return wallet_check
             wallet_account = wallet_check.data
             if is_perpetual(symbol.symbol) and perpetual_taken_by_other(
-                self._repo, account_id=wallet_account.id, symbol_id=symbol.id
+                self._repo, mode="live", symbol_id=symbol.id
             ):
                 return ServiceResult.fail(code="BOT_PERPETUAL_LIVE_TAKEN", http_status=409)
             bot.account_id = wallet_account.id
 
         try:
-            if mode == "paper":
-                bot.account_id = self._create_demo_account(
-                    name, symbol.quote_asset, demo_capital, requester_user_id
+            if bot.has_own_capital():
+                bot.account_id = self._create_own_account(
+                    mode,
+                    name,
+                    symbol.quote_asset,
+                    demo_capital,
+                    requester_user_id,
+                    exchange_id=sandbox_exchange_id,
                 ).id
             created = self._repo.create(bot)
             self._history_repo.record(
@@ -191,17 +217,29 @@ class CreateBotService:
         created.demo_capital = demo_capital
         return ServiceResult.ok(data=created)
 
-    def _create_demo_account(
-        self, bot_name: str, quote_asset: str | None, capital: Decimal, user_id: int
+    def _create_own_account(
+        self,
+        mode: str,
+        bot_name: str,
+        quote_asset: str | None,
+        capital: Decimal,
+        user_id: int,
+        exchange_id: int | None = None,
     ) -> Account:
-        """Cuenta de práctica del agente demo con su monto como balance inicial (sin commit)."""
+        """
+        Cuenta interna del agente demo o sandbox con su monto como balance
+        inicial (sin commit). La de un sandbox lleva el exchange (Binance):
+        con ella se arma el cliente de la testnet.
+        """
         asset = (quote_asset or "USDT").upper()
+        prefix = "Sandbox" if mode == "sandbox" else "Demo"
         account = self._account_repo.create(
             Account(
                 id=0,
                 user_id=int(user_id),
-                name=f"Demo · {bot_name}"[:120],
-                mode="paper",
+                exchange_id=exchange_id,
+                name=f"{prefix} · {bot_name}"[:120],
+                mode=mode,
                 base_currency=asset,
                 status="active",
                 meta={DEMO_CAPITAL_META_KEY: str(capital)},

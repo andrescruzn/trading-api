@@ -61,6 +61,7 @@ def make_service(bot: Bot | None = None):
         account_repo=MagicMock(),
         history_repo=MagicMock(),
         check_live_wallet=lambda: ServiceResult.ok(data=MagicMock()),
+        check_sandbox=lambda: ServiceResult.ok(data=1),
     )
     tx_repo = mock_repo  # commit()/rollback() viven en el repositorio
     return service, mock_repo, tx_repo

@@ -251,7 +251,7 @@ class ReconcileOrdersService:
         ORDER_NATIVE_STOP_LOSS=true (order_provider); si falla, el scheduler
         vigila el SL que ya quedó en la posición.
         """
-        if bot.mode == "live" and self._native_stop is not None and not position.has_native_stop():
+        if bot.uses_exchange() and self._native_stop is not None and not position.has_native_stop():
             placed = self._native_stop.place(bot, position, stop_loss)
             if not placed.success:
                 logger.warning(

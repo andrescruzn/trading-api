@@ -62,6 +62,19 @@ _ACTION_LINE = {
 }
 
 
+# Tipo de agente en los avisos: los mismos nombres que en la app
+_AGENT_MODE_LABELS: dict[str, str] = {
+    "live":    "Real",
+    "sandbox": "Sandbox (testnet)",
+    "paper":   "Demo",
+}
+
+
+def agent_mode_label(mode: str) -> str:
+    """Nombre del tipo de agente para Telegram y correo."""
+    return _AGENT_MODE_LABELS.get(mode, mode)
+
+
 def format_number(value: Decimal | float | None, decimals: int | None = None) -> str:
     """1234.5 → "1.234,50" (es-CO). Precios < 1 con más decimales."""
     if value is None:
@@ -96,7 +109,7 @@ def pending_signal_text(
         f"TP ${format_number(take_profit)}",
         f"R/R {format_number(rr_ratio, 1)}:1 · Tamaño {format_number(position_size, 6)} "
         f"{html.escape(base_asset)}",
-        f"Agente {html.escape(agent_name)} · {'Live' if mode == 'live' else 'Paper'}",
+        f"Agente {html.escape(agent_name)} · {agent_mode_label(mode)}",
     ]
     if expires_at is not None:
         local = utc_to_bogota(expires_at)

@@ -11,6 +11,8 @@
 #                     participantes.
 # - detail(pool_id) → lo anterior + participantes (unidades, costo, valor),
 #                     asignaciones en cola y liquidaciones.
+# - by_bot(bot_id)  → lo mismo buscado por el agente (pestaña Fondo de su
+#                     detalle) o, si no tiene pool, si se puede abrir.
 #
 # REGLAS AL ABRIR:
 # - El agente debe operar sobre la billetera de la plataforma: es el dinero
@@ -82,6 +84,14 @@ class PoolDetail:
     queued_redemptions: list[RedemptionRequest] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class BotFundStatus:
+    """El fondo visto desde un agente: su pool o por qué no se puede abrir."""
+    detail: PoolDetail | None
+    # Sin pool: código FUND_* que impide abrirlo (None = se puede abrir)
+    open_block_code: str | None = None
+
+
 class AgentPoolsService:
 
     def __init__(
@@ -132,16 +142,11 @@ class AgentPoolsService:
         bot = self._bot_repo.get_by_id(int(bot_id))
         if bot is None:
             return ServiceResult.fail(code="FUND_BOT_NOT_FOUND", http_status=404)
+        block = self._open_block(bot)
+        if block is not None:
+            code, http_status = block
+            return ServiceResult.fail(code=code, http_status=http_status)
         wallet = self._wallet_repo.get()
-        if wallet is None:
-            return ServiceResult.fail(code="FUND_WALLET_NOT_CONFIGURED", http_status=409)
-        if bot.account_id != wallet.account_id:
-            return ServiceResult.fail(code="FUND_BOT_NOT_ON_WALLET", http_status=422)
-        symbol = self._symbol_repo.get_by_id(bot.symbol_id)
-        if symbol is None or (symbol.quote_asset or "").upper() != wallet.base_asset.upper():
-            return ServiceResult.fail(code="FUND_BOT_WRONG_QUOTE", http_status=422)
-        if self._pool_repo.get_by_bot(bot.id) is not None:
-            return ServiceResult.fail(code="FUND_POOL_EXISTS", http_status=409)
 
         try:
             pool = self._pool_repo.create(
@@ -160,9 +165,35 @@ class AgentPoolsService:
             raise
         return ServiceResult.ok(pool)
 
+    def _open_block(self, bot) -> tuple[str, int] | None:
+        """(código, http) que impide abrir el agente al fondo, o None si se puede."""
+        wallet = self._wallet_repo.get()
+        if wallet is None:
+            return "FUND_WALLET_NOT_CONFIGURED", 409
+        if bot.account_id != wallet.account_id:
+            return "FUND_BOT_NOT_ON_WALLET", 422
+        symbol = self._symbol_repo.get_by_id(bot.symbol_id)
+        if symbol is None or (symbol.quote_asset or "").upper() != wallet.base_asset.upper():
+            return "FUND_BOT_WRONG_QUOTE", 422
+        if self._pool_repo.get_by_bot(bot.id) is not None:
+            return "FUND_POOL_EXISTS", 409
+        return None
+
     # ------------------------------------------------------------------
     # Consultas
     # ------------------------------------------------------------------
+
+    def by_bot(self, bot_id: int) -> ServiceResult[BotFundStatus]:
+        bot = self._bot_repo.get_by_id(int(bot_id))
+        if bot is None:
+            return ServiceResult.fail(code="FUND_BOT_NOT_FOUND", http_status=404)
+        pool = self._pool_repo.get_by_bot(bot.id)
+        if pool is None:
+            block = self._open_block(bot)
+            return ServiceResult.ok(
+                BotFundStatus(detail=None, open_block_code=block[0] if block else None)
+            )
+        return ServiceResult.ok(BotFundStatus(detail=self.detail(pool.id).data))
 
     def list(self) -> ServiceResult[list[PoolOverview]]:
         queued = self._allocation_repo.list_queued()

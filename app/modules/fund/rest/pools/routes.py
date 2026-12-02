@@ -7,6 +7,7 @@
 # - GET  /fund/agents                          → pools con su agente y resumen (staff)
 # - GET  /fund/agents/eligible                 → agentes que se pueden abrir (super admin)
 # - POST /fund/agents                          → abrir un agente al fondo (super admin)
+# - GET  /fund/agents/by-bot/{bot_id}         → el pool de un agente o si se puede abrir (staff)
 # - GET  /fund/agents/{pool_id}                → detalle: participantes, cola, liquidaciones (staff)
 # - POST /fund/agents/{pool_id}/allocations    → encolar una asignación (super admin)
 # - POST /fund/allocations/{id}/cancel         → sacar una asignación de la cola (super admin)
@@ -101,6 +102,27 @@ def open_pool(
     return build_created_response(
         data=pool_detail_to_dict(detail),
         msg="Agente abierto al fondo. Asígnale dinero y liquídalo para que empiece a operarlo.",
+    )
+
+
+@router.get("/agents/by-bot/{bot_id}", status_code=200)
+def get_pool_by_bot(
+    bot_id: int,
+    _identity: dict = Depends(staff_required),
+    factory: FundServiceFactory = Depends(get_factory),
+):
+    """El fondo visto desde un agente (pestaña Fondo): su pool o si se puede abrir."""
+    result = factory.agent_pools().by_bot(bot_id)
+    if not result.success:
+        return build_error_response(result, FUND_ERROR_MESSAGES)
+    status = result.data
+    block = status.open_block_code
+    return build_success_response(
+        data={
+            "pool":           pool_detail_to_dict(status.detail) if status.detail else None,
+            "can_open":       status.detail is None and block is None,
+            "open_block_msg": FUND_ERROR_MESSAGES.get(block, block) if block else None,
+        }
     )
 
 

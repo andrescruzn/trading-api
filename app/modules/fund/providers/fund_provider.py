@@ -91,8 +91,6 @@ class FundServiceFactory:
             wallet_repo=self._wallet_repo,
             account_repo=SqlAlchemyAccountRepository(session),
             ensure_wallet=build_platform_wallet_ensurer(session).ensure,
-            # Testnet: el fondo opera en práctica (sin depósitos ni retiros del exchange)
-            sandbox=settings.LIVE_USE_SANDBOX,
         )
         # F4: capital de los agentes
         self._pool_repo = SqlAlchemyAgentPoolRepository(session)

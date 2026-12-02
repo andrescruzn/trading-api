@@ -457,7 +457,7 @@ class CreateOrderService:
 
         if (
             stop_loss is not None
-            and bot.mode == "live"
+            and bot.uses_exchange()
             and self._place_native_stop
             and self._native_stop is not None
         ):

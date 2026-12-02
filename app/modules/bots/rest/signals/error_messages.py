@@ -32,7 +32,7 @@ SIGNAL_ERROR_MESSAGES: dict[str, str] = {
     ),
     "AGENT_NO_FUND_CAPITAL": (
         "Este agente opera con el dinero del fondo y no tiene capital asignado. "
-        "Ábrelo al fondo y asígnale dinero en Administración → Fondo → Agentes del fondo."
+        "Ábrelo al fondo y asígnale dinero desde la pestaña Fondo del agente."
     ),
     "AGENT_LLM_CALL_FAILED":     "No pudimos contactar a la IA. Inténtalo de nuevo en unos minutos.",
     "AGENT_LLM_PARSE_ERROR":     "La IA respondió en un formato inesperado. Inténtalo de nuevo.",

@@ -21,29 +21,23 @@ Debe terminar con "Listo: el circuito live respondió en la testnet." Anota el r
 
 ## 2. Circuito completo en la app
 
-Configura el `.env` del backend y reinicia la API:
+Desde el 2026-12-01 la testnet se prueba con **agentes sandbox**, que conviven con los reales: no hace falta cambiar nada de la billetera de producción. Configura el `.env` del backend y reinicia la API:
 
 ```
-LIVE_USE_SANDBOX=true
-BINANCE_API_KEY=...           # claves de la testnet
-BINANCE_API_SECRET=...
-ORDER_MAX_NOTIONAL=200        # tope bajo mientras se prueba
+BINANCE_TESTNET_API_KEY=...   # claves de la testnet (las de producción siguen en BINANCE_API_KEY)
+BINANCE_TESTNET_API_SECRET=...
+ORDER_MAX_NOTIONAL=200        # tope bajo mientras se prueba (aplica también a los reales)
 ORDER_NATIVE_STOP_LOSS=true
 ```
 
-### Dinero del fondo en la testnet
+Para perpetuos, las claves deben ser de la testnet de Futuros (testnet.binancefuture.com); las de Spot no sirven allí.
 
-La testnet no tiene los endpoints de depósitos, monedas, direcciones ni retiros. Con `LIVE_USE_SANDBOX=true` el fondo pasa a **modo de prueba** (las órdenes de los agentes siguen yendo a la testnet):
-
-1. **Ajustes del fondo → Cambiar redes**: escribe una red (p. ej. `TRC20`) y una dirección de prueba.
-2. Como inversor, **Mi saldo → Registrar depósito** con un txid inventado (10 a 128 letras, números, `-`, `_` o `:`).
-3. Como super admin, **Depósitos → Confirmar** con una nota, antes de que venza (72 h). Nunca se confirma solo.
-4. Esa persona ya aparece en **Asignar dinero al agente**. Los retiros se pagan escribiendo a mano lo enviado y la comisión.
+Los agentes sandbox no entran al fondo: operan con el monto que se escribe al crearlos. El fondo (depósitos, asignaciones, liquidaciones, retiros) se prueba en producción con montos mínimos.
 
 | # | Paso | Qué comprobar |
 |---|---|---|
-| 1 | Abrir Administración → Fondo → Billetera y pulsar **Sincronizar ahora** | Muestra el saldo de la testnet (no hay que crear ni elegir cuentas) |
-| 2 | Crear un **agente real** (Inicio → Crear agente), abrirlo al fondo con dinero asignado e iniciarlo; en Mercado, "Actualizar datos" | Aparecen velas e indicadores |
+| 1 | Abrir **Agentes sandbox** → **Crear agente sandbox** | El paso "Con qué dinero" explica la testnet y pide el monto (sin claves de testnet, el agente no se crea: "Faltan las claves de la testnet…") |
+| 2 | Crear el **agente sandbox** con un monto (p. ej. 1.000 USDT) e iniciarlo; en Mercado, "Actualizar datos" | Aparecen velas e indicadores; el badge dice **Sandbox** |
 | 3 | Orden manual: compra a mercado pequeña con stop loss y take profit | Orden `filled`; en Posiciones, "Protección automática" y "El stop loss está como orden en el exchange"; en Órdenes, una orden stop `sent` |
 | 4 | En la testnet, ver la orden stop abierta | Mismo precio y cantidad |
 | 5 | Cancelar esa orden stop desde la app | Queda `canceled`; la posición conserva el SL (lo vigila el scheduler) |
@@ -55,4 +49,4 @@ La testnet no tiene los endpoints de depósitos, monedas, direcciones ni retiros
 | 11 | Apagar la API 2 ciclos con una límite abierta que se ejecute en la testnet; encenderla | La reconciliación registra el fill tardío |
 | 12 | `TRADING_ENABLED=false` y crear una orden | Rechazada: "El envío de órdenes está detenido…" |
 
-Al terminar, deja `LIVE_USE_SANDBOX=false` y vacía `BINANCE_API_KEY` / `BINANCE_API_SECRET` (o pon las de producción) hasta decidir el paso a producción, y anota en `specs/M08-ORDERS-EXECUTION.md` (Avance → Tests) qué exchange se probó y con qué resultado.
+Al terminar puedes dejar las claves de testnet puestas (los agentes reales no las usan) o vaciarlas para que no se puedan crear agentes sandbox, y anota en `specs/M08-ORDERS-EXECUTION.md` (Avance → Tests) qué exchange se probó y con qué resultado.

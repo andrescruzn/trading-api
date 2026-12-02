@@ -11,8 +11,14 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { usePageBreadcrumb } from '@/modules/app-shell/hooks/use-page-breadcrumb';
 import { useCanManage } from '@/modules/auth/hooks/use-can-manage';
+import { useHasRole } from '@/modules/auth/hooks/use-has-role';
+import { STAFF_ROLES } from '@/modules/auth/lib/roles';
 import type { Bot, Signal } from '@/modules/bots/api/bots.api';
 import { AgentControls } from '@/modules/bots/components/agent-controls';
+import {
+	AgentFundNotice,
+	AgentFundTab,
+} from '@/modules/bots/components/agent-fund-tab';
 import { AgentHistoryTab } from '@/modules/bots/components/agent-history-tab';
 import { AgentMarketTab } from '@/modules/bots/components/agent-market-tab';
 import { AgentPerformanceTab } from '@/modules/bots/components/agent-performance-tab';
@@ -31,6 +37,7 @@ import { useBotCatalogs } from '@/modules/bots/hooks/use-bot-catalogs';
 import { useUpdateBotMutation } from '@/modules/bots/hooks/use-bots-mutations';
 import { useBotQuery } from '@/modules/bots/hooks/use-bots-queries';
 import {
+	AGENT_LIST_CRUMBS,
 	describeBot,
 	describeBotMarket,
 	describeBotMoney,
@@ -466,19 +473,16 @@ export function AgentDetailPage() {
 	const botQuery = useBotQuery(Number.isInteger(id) && id > 0 ? id : null);
 	const { catalogs } = useBotCatalogs();
 	const [selectedSignal, setSelectedSignal] = useState<Signal | null>(null);
+	const [tab, setTab] = useState('signals');
+	const isStaff = useHasRole(STAFF_ROLES);
 	const bot = botQuery.data;
 
-	// Los agentes reales cuelgan de Inicio; los de dinero simulado, de
-	// "Agentes demo". La raíz también decide el ítem marcado del sidebar, así
-	// que no se declara hasta saber el modo.
+	// Cada tipo cuelga de su lista: reales de Inicio, sandbox de "Agentes
+	// sandbox" y demo de "Agentes demo". La raíz también decide el ítem marcado
+	// del sidebar, así que no se declara hasta saber el modo.
 	usePageBreadcrumb(
 		bot
-			? [
-					bot.mode === 'paper'
-						? { label: 'Agentes demo', href: '/demo-agents' }
-						: { label: 'Inicio', href: '/dashboard' },
-					{ label: describeBot(bot) },
-				]
+			? [AGENT_LIST_CRUMBS[bot.mode], { label: describeBot(bot) }]
 			: [{ label: 'Agente' }],
 	);
 
@@ -510,6 +514,8 @@ export function AgentDetailPage() {
 	const strategyName =
 		catalogs.strategies.get(bot.strategy_id) ??
 		`Estrategia #${bot.strategy_id}`;
+	// Solo los reales reciben dinero del fondo; el endpoint es de staff
+	const showFund = bot.mode === 'live' && isStaff;
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -538,14 +544,18 @@ export function AgentDetailPage() {
 				</div>
 			</header>
 
+			{showFund && (
+				<AgentFundNotice bot={bot} onGoToFund={() => setTab('fund')} />
+			)}
 			<PreparingNotice bot={bot} />
 
-			<Tabs defaultValue="signals">
+			<Tabs value={tab} onValueChange={(value) => setTab(String(value))}>
 				<TabsList>
 					<TabsTrigger value="signals">Señales</TabsTrigger>
 					<TabsTrigger value="orders">Órdenes</TabsTrigger>
 					<TabsTrigger value="positions">Posiciones</TabsTrigger>
 					<TabsTrigger value="performance">Rendimiento</TabsTrigger>
+					{showFund && <TabsTrigger value="fund">Fondo</TabsTrigger>}
 					<TabsTrigger value="market">Mercado</TabsTrigger>
 					<TabsTrigger value="config">Configuración</TabsTrigger>
 					<TabsTrigger value="history">Historial</TabsTrigger>
@@ -562,6 +572,11 @@ export function AgentDetailPage() {
 				<TabsContent value="performance" className="pt-2">
 					<AgentPerformanceTab botId={bot.id} />
 				</TabsContent>
+				{showFund && (
+					<TabsContent value="fund" className="pt-2">
+						<AgentFundTab bot={bot} />
+					</TabsContent>
+				)}
 				<TabsContent value="market" className="pt-2">
 					<AgentMarketTab bot={bot} />
 				</TabsContent>

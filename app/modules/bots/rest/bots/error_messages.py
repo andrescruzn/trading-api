@@ -10,14 +10,22 @@ BOT_ERROR_MESSAGES: dict[str, str] = {
     "BOT_NOT_FOUND":               "No encontramos ese agente.",
     "BOTS_INVALID_FILTER":         "Algún filtro no es válido. Elige el estado y el modo de la lista.",
     "BOT_INVALID_NAME":            "Escribe un nombre para el agente.",
-    "BOT_INVALID_MODE":            "El tipo de agente no es válido. Elige Real o Demo.",
+    "BOT_INVALID_MODE":            "El tipo de agente no es válido. Elige Real, Sandbox o Demo.",
     "BOT_INVALID_DEMO_CAPITAL": (
-        "Escribe cuánto quieres invertir en el agente demo: un monto mayor que 0 y de "
-        "hasta 1.000.000.000."
+        "Escribe con cuánto opera el agente: un monto mayor que 0 y de hasta 1.000.000.000."
     ),
     "BOT_DEMO_CAPITAL_ONLY_DEMO": (
         "Un agente real no lleva monto: su dinero sale del fondo. El monto solo aplica a "
-        "los agentes demo."
+        "los agentes sandbox y demo."
+    ),
+    "BOT_SANDBOX_NOT_CONFIGURED": (
+        "Faltan las claves de la testnet de Binance en el servidor. Pide a quien lo "
+        "administra que cargue BINANCE_TESTNET_API_KEY y BINANCE_TESTNET_API_SECRET y "
+        "reinicie la API."
+    ),
+    "BOT_SANDBOX_UNAVAILABLE": (
+        "No pudimos preparar la testnet de Binance. Revisa que Binance esté en el catálogo "
+        "de exchanges."
     ),
     "BOT_WALLET_UNAVAILABLE": (
         "No pudimos preparar la billetera de Binance. Revisa que Binance esté en el catálogo "
@@ -48,6 +56,11 @@ BOT_ERROR_MESSAGES: dict[str, str] = {
         "Ya hay un agente real en ese perpetuo. Binance une la posición de un símbolo de "
         "futuros, así que solo puede operarlo un agente real: usa el que ya existe o elige "
         "otro símbolo."
+    ),
+    "BOT_PERPETUAL_SANDBOX_TAKEN": (
+        "Ya hay un agente sandbox en ese perpetuo. La testnet de Binance une la posición de "
+        "un símbolo de futuros, así que solo puede operarlo un agente sandbox: usa el que ya "
+        "existe o elige otro símbolo."
     ),
     "BOT_TIMEFRAME_NOT_FOUND":     "No encontramos ese timeframe.",
     "BOT_FEATURE_SET_NOT_FOUND":   "No encontramos ese conjunto de indicadores.",

@@ -10,8 +10,8 @@
 #
 # REGLAS (en orden):
 # 1. Kill switch global: TRADING_ENABLED=false → no sale ninguna orden
-#    (ni de agentes reales ni de agentes demo). No hay interruptor aparte
-#    para lo real: los agentes reales y los demo conviven (2026-10-26).
+#    (ni de agentes reales, ni sandbox, ni demo). No hay interruptor aparte
+#    por tipo: los tres conviven (demo 2026-10-26, sandbox 2026-12-01).
 # 2. Solo para órdenes que ABREN riesgo (buy en spot):
 #    a. Notional máximo: qty × precio ≤ min(ORDER_MAX_NOTIONAL,
 #       risk_params.max_notional).

@@ -7,6 +7,7 @@ import {
 	IconDatabase,
 	IconFlask,
 	IconHome,
+	IconNetwork,
 	IconSettings,
 	IconTestPipe,
 	IconTrophy,
@@ -39,16 +40,23 @@ import {
 const navSections: NavSectionData[] = [
 	{
 		label: 'General',
-		// El inicio es la lista de agentes reales (billetera de Binance). Los de
-		// dinero simulado van aparte y conviven con los reales. Reales y demo
-		// comparten `/agents/:id`: el ítem marcado lo decide la raíz de la miga
-		// (`getDeclaredNavUrl`); `activePaths` solo cubre la carga inicial.
+		// Tres líneas de agentes, cada una con su lista: el inicio son los reales
+		// (billetera de Binance), luego los sandbox (testnet de Binance) y los
+		// demo (dinero simulado). Comparten `/agents/:id`: el ítem marcado lo
+		// decide la raíz de la miga (`getDeclaredNavUrl`); `activePaths` solo
+		// cubre la carga inicial.
 		items: [
 			{
 				title: 'Inicio',
 				icon: IconHome,
 				url: '/dashboard',
 				activePaths: ['/agents'],
+			},
+			{
+				title: 'Agentes sandbox',
+				icon: IconNetwork,
+				url: '/sandbox-agents',
+				role: STAFF_ROLES,
 			},
 			{
 				title: 'Agentes demo',

@@ -20,9 +20,12 @@ class Bot:
     Entidad de dominio: Bot.
 
     Un Bot instancia una estrategia de trading sobre un símbolo y
-    timeframe específicos. Hay dos tipos que conviven:
+    timeframe específicos. Hay tres tipos que conviven:
     - real (`mode = live`): opera la billetera única de Binance (su
       `account_id` es el de la billetera) con el capital de su pool.
+    - sandbox (`mode = sandbox`): sus órdenes van a la testnet de Binance
+      (saldo ficticio). Como el demo, tiene una cuenta interna propia con
+      el monto que se escribió al crearlo; no entra al fondo.
     - demo (`mode = paper`): dinero simulado; su `account_id` es una
       cuenta de práctica interna con el monto que se escribió al crearlo
       (`demo_capital`, solo de presentación).
@@ -41,7 +44,11 @@ class Bot:
     """
 
     VALID_STATUSES = ("running", "stopped", "paused", "error")
-    VALID_MODES = ("paper", "live")
+    VALID_MODES = ("paper", "sandbox", "live")
+    # Modos cuyas órdenes van a un exchange (producción o testnet)
+    EXCHANGE_MODES = ("sandbox", "live")
+    # Modos con monto propio escrito al crearlo (cuenta interna del agente)
+    OWN_CAPITAL_MODES = ("paper", "sandbox")
 
     # Qué pasa cuando la IA aprueba una operación:
     # - manual   : solo señales con "Analizar ahora"; la orden la crea la persona
@@ -98,7 +105,7 @@ class Bot:
         self.approval_ttl_minutes = approval_ttl_minutes
         # Otros usuarios pueden suscribirse a sus señales aprobadas (Telegram)
         self.share_signals = share_signals
-        # Monto inicial de un agente demo (no persistido: vive en su cuenta interna)
+        # Monto inicial de un agente demo o sandbox (no persistido: vive en su cuenta interna)
         self.demo_capital = demo_capital
 
     # ------------------------------------------------------------------
@@ -139,6 +146,14 @@ class Bot:
 
     def is_valid_mode(self) -> bool:
         return self.mode in self.VALID_MODES
+
+    def uses_exchange(self) -> bool:
+        """True si sus órdenes van a Binance (real a producción, sandbox a la testnet)."""
+        return self.mode in self.EXCHANGE_MODES
+
+    def has_own_capital(self) -> bool:
+        """True si opera un monto propio (demo y sandbox), no el capital del fondo."""
+        return self.mode in self.OWN_CAPITAL_MODES
 
     def is_valid_execution_mode(self) -> bool:
         return self.execution_mode in self.VALID_EXECUTION_MODES

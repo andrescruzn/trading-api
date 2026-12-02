@@ -27,9 +27,9 @@ El esquema lo definen los **modelos ORM** (`app/modules/*/infrastructure/*_model
 ## Valores permitidos (CHECK constraints)
 
 ```
-accounts.mode              : paper | live
+accounts.mode              : paper | sandbox | live
 accounts.status            : active | suspended
-bots.mode                  : paper | live
+bots.mode                  : paper | sandbox | live
 bots.status                : running | stopped | paused | error
 orders.side                : buy | sell
 orders.type                : market | limit | stop | stop_limit

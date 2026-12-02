@@ -139,7 +139,8 @@ class SqlAlchemyOrderRepository(SqlAlchemyRepository, OrderRepository):
         )
         # El modo vive en meta (JSON): se filtra en Python para no depender
         # de la sintaxis JSON de MySQL
-        live = [m for m in models if (m.meta or {}).get("mode") == "live"]
+        # Van al exchange las órdenes de agentes reales y sandbox (testnet)
+        live = [m for m in models if (m.meta or {}).get("mode") in ("live", "sandbox")]
         return [self._to_domain(m) for m in live[:limit]]
 
     def create(self, order: Order) -> Order:

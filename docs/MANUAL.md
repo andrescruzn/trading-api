@@ -223,8 +223,11 @@ Agente = Nombre + Símbolo + Estrategia + Conjunto de indicadores + Dinero
 
 El timeframe y el riesgo por operación los pone la estrategia. El dinero depende del tipo de agente:
   - Agente real: opera con la billetera de Binance, con lo que se le asigna desde el fondo.
+  - Agente sandbox: opera en la testnet de Binance (una copia del exchange con saldo ficticio);
+    al crearlo escribes con cuánto opera.
   - Agente demo: opera con dinero simulado; al crearlo solo escribes cuánto quieres invertir.
-Los dos tipos conviven: los reales se ven en el Inicio y los demo en "Agentes demo".
+Los tres tipos conviven, cada uno en su línea del menú: los reales en el Inicio, los sandbox en
+"Agentes sandbox" y los demo en "Agentes demo".
 
 Ejemplo: el agente demo "BTC/USDT · EMA Trend Follower" vigila BTC/USDT en velas de 1h con la
 estrategia EMA Trend Follower y el conjunto Tendencia, con 10.000 USDT simulados y arriesgando como
@@ -434,7 +437,8 @@ Todo se navega desde el menú lateral: Inicio, Operar (mis agentes, alertas, mis
 Explorar (explorar mercados, estrategias, track record) y, según tu rol, "Mi inversión" (inversores)
 o "Administración" (administradores). Las señales, órdenes y alertas de un agente se revisan
 dentro del propio agente, así que no hay listas aparte "de todo el sistema". Para abrir un agente
-que no es tuyo, entra a Administración → Fondo → "Agentes del fondo". "Configuración"
+que no es tuyo, entra a Administración → Fondo → "Agentes del fondo" (o, si ya estás en el
+agente, a su pestaña "Fondo"). "Configuración"
 reúne lo que el administrador define para todos: los usuarios (y su rol) y la auditoría. Los
 canales de aviso (Telegram y correo) tienen su propio ítem: Administración → "Notificaciones" (ver 4.5.7).
 Las estrategias se crean y editan en la misma página de Explorar → Estrategias: el administrador
@@ -628,7 +632,9 @@ agente se mide en UNIDADES, como las participaciones de un fondo de inversión.
   La primera vez vale 1 USDT. Si el agente gana, cada unidad vale más; si pierde, vale menos.
 
 Cómo entra tu dinero a un agente:
-  1. Un super admin "pone en cola" parte de tu saldo pendiente para un agente.
+  1. Un super admin "pone en cola" parte de tu saldo pendiente para un agente. Lo hace desde la
+     pestaña "Fondo" del propio agente (Abrir al fondo → Asignar dinero → Liquidar), sin salir
+     de su página; Administración → Fondo → "Agentes del fondo" muestra todos a la vez.
   2. El dinero entra en la próxima LIQUIDACIÓN del agente. La liquidación se hace con el agente en
      pausa y sin operaciones abiertas, para que su saldo sea exacto (no un estimado).
   3. Con tu dinero se compran unidades al valor de ese momento.
@@ -919,16 +925,28 @@ métricas (accuracy, F1, etc.) y parámetros usados. Permite comparar versiones 
 Un agente es la pieza que automatiza todo y el punto de entrada de la app. Une un símbolo, una
 estrategia, un conjunto de indicadores y su dinero en una sola unidad que analiza el mercado.
 
-Hay dos tipos de agente, y conviven a la par:
+Hay tres tipos de agente, cada uno en su propia línea del menú, y conviven a la par:
   - Agentes reales (menú Inicio): operan con la billetera de Binance. Su dinero es el que les
-    asignas desde Administración → Fondo → Agentes del fondo; sin asignación no generan señales.
+    asignas en la pestaña "Fondo" del agente; sin dinero asignado no generan señales (el agente
+    lo avisa arriba con "Sin dinero asignado" y un botón "Ir a Fondo").
+  - Agentes sandbox (menú "Agentes sandbox"): operan en la testnet de Binance, una copia del
+    exchange con saldo ficticio. Sus órdenes llegan de verdad a esa red de pruebas (stop loss en
+    el exchange, cancelaciones, sincronización), así que prueban el circuito real completo sin
+    dinero real. Escribes con cuánto opera; no toca la billetera ni el fondo.
   - Agentes demo (menú "Agentes demo"): operan con dinero simulado. Solo escribes cuánto quieres
-    invertir; no sale de ninguna billetera ni del fondo. Sirven para ver cómo le iría a una
-    estrategia antes de ponerle dinero real.
-Un agente demo no se puede convertir en real ni al revés: si una estrategia funciona en demo, se
-crea un agente real nuevo con ella.
+    invertir; no llegan a Binance ni salen de ninguna billetera ni del fondo. Sirven para ver cómo
+    le iría a una estrategia antes de ponerle dinero real.
+Un agente no cambia de tipo: si una estrategia funciona en demo o en sandbox, se crea un agente
+real nuevo con ella.
 
-Cómo crear un agente ("Crear agente" en el inicio o "Crear agente demo" en Agentes demo):
+Cómo darle dinero a un agente real (pestaña "Fondo" de su página):
+  1. "Abrir al fondo": desde ahora puede recibir dinero de los participantes.
+  2. "Asignar dinero": eliges de quién es el dinero, de qué saldo sale y el monto. Queda en cola.
+  3. "Liquidar" (con el agente en pausa y sin posiciones): el dinero en cola entra y el agente
+     ya opera con él. Ahí mismo ves participantes, lo que está en cola y las liquidaciones.
+
+Cómo crear un agente ("Crear agente" en el inicio, "Crear agente sandbox" en Agentes sandbox o
+"Crear agente demo" en Agentes demo):
 
   Paso 1 — ¿Qué quieres operar?
     Eliges el símbolo (por ejemplo BTC/USDT). Solo aparecen los que el sistema puede descargar solo.
@@ -938,9 +956,11 @@ Cómo crear un agente ("Crear agente" en el inicio o "Crear agente demo" en Agen
     recomendado ya marcado. El timeframe y el riesgo vienen de la estrategia.
 
   Paso 3 — ¿Con qué dinero?
-    Agente real: se explica que opera con la billetera de Binance (y, si el símbolo es un
-    perpetuo, que usa la billetera de Futuros). Agente demo: escribes el monto a invertir, por
-    ejemplo 10.000 USDT, y ves cuánto arriesgaría cada operación con la regla del 1 %.
+    Agente real: se explica que opera con la billetera de Binance y que el dinero se le asigna
+    después en su pestaña "Fondo" (y, si el símbolo es un perpetuo, que usa la billetera de
+    Futuros). Agente sandbox: se explica la testnet y escribes con cuánto opera. Agente demo:
+    escribes el monto a invertir, por ejemplo 10.000 USDT. En sandbox y demo ves cuánto
+    arriesgaría cada operación con la regla del 1 %.
 
   Paso 4 — Revisa y crea
     El sistema propone un nombre ("BTC/USDT · EMA Trend Follower") que puedes cambiar. Eliges
@@ -999,7 +1019,9 @@ Transiciones válidas:
   Error    → Detenido         (resetear tras error)
 
 Reglas que el sistema hace cumplir al crear un agente:
-  - Un agente demo necesita un monto mayor que 0; un agente real no lleva monto.
+  - Un agente sandbox o demo necesita un monto mayor que 0; un agente real no lleva monto.
+  - Un agente sandbox solo se crea (y solo se inicia) si el servidor tiene las claves de la
+    testnet de Binance.
   - Un agente real solo se crea (y solo se inicia o reanuda) si la billetera de Binance está
     lista: la API key está cargada en el servidor y la última sincronización la aceptó. Si no,
     el asistente lo avisa en el paso "Con qué dinero" con un enlace a Billetera; ahí pulsas
@@ -1285,13 +1307,12 @@ Las protecciones (se aplican a toda orden: manual, aprobada o automática)
   1. Crea una cuenta en la testnet de Binance (la de spot) y
      genera allí una API key y su secret. Las claves de la testnet no sirven en el exchange
      real, ni las reales en la testnet.
-  2. El administrador pone LIVE_USE_SANDBOX=true y las claves de la testnet en BINANCE_API_KEY y
-     BINANCE_API_SECRET del servidor. Ojo: mientras LIVE_USE_SANDBOX esté en true, todos los
-     agentes reales van a la testnet.
-  3. Crea un agente real y opera como siempre. Revisa en la testnet que aparezca el stop loss
-     como orden y que la app registre lo que pase.
-  4. Para pasar a dinero real, el administrador vuelve a poner LIVE_USE_SANDBOX=false y cambia
-     las claves por las reales.
+  2. El administrador pone esas claves en BINANCE_TESTNET_API_KEY y BINANCE_TESTNET_API_SECRET
+     del servidor. Las claves reales (BINANCE_API_KEY y BINANCE_API_SECRET) no se tocan: los
+     agentes reales siguen operando en Binance a la vez.
+  3. Crea un agente sandbox (menú "Agentes sandbox") y opera como siempre. Revisa en la testnet
+     que aparezca el stop loss como orden y que la app registre lo que pase.
+  4. Para pasar a dinero real, crea un agente real nuevo con la misma estrategia.
 
 
   Límites que hay que conocer:

@@ -169,7 +169,7 @@ type FundAgentInfo = {
 	bot_id: number;
 	name: string;
 	status: 'running' | 'stopped' | 'paused' | 'error';
-	mode: 'paper' | 'live';
+	mode: 'paper' | 'sandbox' | 'live';
 	symbol: string | null;
 };
 
@@ -244,6 +244,16 @@ type FundPoolDetail = FundPool & {
 	queued: AllocationOrder[];
 	settlements: AgentSettlement[];
 	queued_redemptions: RedemptionRequest[];
+};
+
+/** `GET /fund/agents/by-bot/{bot_id}`: el fondo visto desde un agente (pestaña Fondo). */
+type BotFundStatus = {
+	/** `null` = el agente aún no está abierto al fondo. */
+	pool: FundPoolDetail | null;
+	/** Sin pool: `true` si se puede abrir al fondo. */
+	can_open: boolean;
+	/** Sin pool y sin poder abrirlo: por qué (ya en español). */
+	open_block_msg: string | null;
 };
 
 type RedemptionStatus = 'queued' | 'applied' | 'canceled';
@@ -449,6 +459,10 @@ function getPool(poolId: number) {
 	return api.get<FundPoolDetail>(`/fund/agents/${poolId}`);
 }
 
+function getPoolByBot(botId: number) {
+	return api.get<BotFundStatus>(`/fund/agents/by-bot/${botId}`);
+}
+
 function queueAllocation(
 	poolId: number,
 	input: { user_id: number; amount: string; source_bucket: LedgerBucket },
@@ -480,6 +494,7 @@ export type {
 	AllocationStatus,
 	AvailableNetwork,
 	AvailableNetworks,
+	BotFundStatus,
 	DepositFilters,
 	DepositInfo,
 	DepositInput,
@@ -517,6 +532,7 @@ export {
 	getFundSettings,
 	getMyBalances,
 	getPool,
+	getPoolByBot,
 	getSettlementPreview,
 	listAvailableNetworks,
 	listDeposits,

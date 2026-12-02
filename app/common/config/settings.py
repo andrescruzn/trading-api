@@ -368,7 +368,7 @@ class Settings:
         # Trading — Salvaguardas de ejecución (M8)
         # --------------------------------------------------------------
         # TRADING_ENABLED: kill switch global. false → no sale ninguna orden
-        #   (ni de agentes reales ni de agentes demo).
+        #   (ni de agentes reales, ni sandbox, ni demo).
         # ORDER_MAX_NOTIONAL: valor máximo (qty × precio) de una orden, en la
         #   moneda de cotización. 0 = sin tope global (el bot puede fijar
         #   el suyo en risk_params.max_notional).
@@ -382,18 +382,20 @@ class Settings:
         # ORDER_NATIVE_STOP_LOSS: en live, al abrir una posición desde una señal
         #   se deja el stop loss como orden en el exchange (protege aunque la
         #   API esté caída). Si el exchange no lo soporta, vigila el scheduler.
-        # LIVE_USE_SANDBOX: usa la testnet del exchange (claves de testnet)
-        #   para probar el circuito live sin dinero real.
         # BINANCE_API_KEY / BINANCE_API_SECRET: credenciales de la billetera
         #   única de la plataforma (Binance). Solo lectura y trading: nunca
         #   con permiso de retiro. Vacías → la billetera no está configurada
         #   y los agentes reales no pueden operar.
+        # BINANCE_TESTNET_API_KEY / BINANCE_TESTNET_API_SECRET: claves de la
+        #   testnet de Binance. Las usan solo los agentes sandbox (sus órdenes
+        #   van a la red de pruebas); los reales van siempre a producción.
         self.ORDER_NATIVE_STOP_LOSS: bool = (
             os.getenv("ORDER_NATIVE_STOP_LOSS", "true").lower() == "true"
         )
-        self.LIVE_USE_SANDBOX: bool = os.getenv("LIVE_USE_SANDBOX", "false").lower() == "true"
         self.BINANCE_API_KEY: str = os.getenv("BINANCE_API_KEY", "").strip()
         self.BINANCE_API_SECRET: str = os.getenv("BINANCE_API_SECRET", "").strip()
+        self.BINANCE_TESTNET_API_KEY: str = os.getenv("BINANCE_TESTNET_API_KEY", "").strip()
+        self.BINANCE_TESTNET_API_SECRET: str = os.getenv("BINANCE_TESTNET_API_SECRET", "").strip()
 
         # --------------------------------------------------------------
         # Modo de ejecución de los agentes (manual / approval / auto)

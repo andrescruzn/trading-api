@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import func
 from sqlalchemy.orm import Query, Session
 
+from app.common.utils.datetime_utils import ensure_aware_utc
 from app.modules.bots.domain.signal_entity import Signal
 from app.modules.bots.domain.signal_repository import SignalRepository
 from app.modules.bots.infrastructure.signal_model import SignalModel
@@ -53,8 +54,9 @@ class SqlAlchemySignalRepository(SqlAlchemyRepository, SignalRepository):
             llm_latency_ms=model.llm_latency_ms,
             created_at=model.created_at,
             decision_status=model.decision_status or "not_required",
-            expires_at=model.expires_at,
-            decided_at=model.decided_at,
+            # MySQL devuelve TIMESTAMP naive: se normaliza a UTC aware para compararlo con utc_now().
+            expires_at=ensure_aware_utc(model.expires_at),
+            decided_at=ensure_aware_utc(model.decided_at),
             decided_by_user_id=model.decided_by_user_id,
             decision_channel=model.decision_channel,
             decision_reason=model.decision_reason,

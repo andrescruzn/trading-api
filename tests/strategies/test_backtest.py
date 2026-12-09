@@ -85,10 +85,49 @@ class TestRunBacktest:
         assert result.trades == []
         assert result.signals == 0
 
-    def test_trend_down_strategy_never_opens_in_spot(self):
+    def test_short_strategy_never_opens_in_spot(self):
         bars = [_bar(i, "100", "101", "99", "100", regime="trend_down") for i in range(5)]
 
-        assert run_backtest(bars, ALWAYS, "trend_down", NO_FEES).trades == []
+        assert run_backtest(bars, ALWAYS, "trend_down", NO_FEES, direction="short").trades == []
+
+    def test_short_in_perpetual_exits_at_take_profit_below(self):
+        # Entra en corto a 100 con ATR 10: SL 115, TP 70. La vela 2 toca 70.
+        perp = BacktestConfig(fee_pct=D("0"), allow_short=True)
+        bars = [
+            _bar(0, "100", "101", "99", "100", regime="trend_down"),
+            _bar(1, "100", "105", "90", "95", atr=None),
+            _bar(2, "95", "96", "69", "70", atr=None),
+        ]
+
+        trade = run_backtest(bars, ALWAYS, "trend_down", perp, direction="short").trades[0]
+
+        assert (trade.side, trade.stop_loss, trade.take_profit) == ("short", D("115"), D("70"))
+        assert trade.exit_reason == "take_profit"
+        assert trade.pnl == D("30") * trade.qty
+
+    def test_short_in_perpetual_exits_at_stop_loss_above(self):
+        perp = BacktestConfig(fee_pct=D("0"), allow_short=True)
+        bars = [
+            _bar(0, "100", "101", "99", "100", regime="trend_down"),
+            _bar(1, "100", "116", "99", "110", atr=None),
+        ]
+
+        trade = run_backtest(bars, ALWAYS, "trend_down", perp, direction="short").trades[0]
+
+        assert trade.exit_reason == "stop_loss"
+        assert trade.pnl == D("-15") * trade.qty
+
+    def test_bb_mid_target_with_low_rr_is_skipped(self):
+        # TP en la banda media (110) con SL a 15: R/R 0,67 < 2 → no abre
+        config = BacktestConfig(fee_pct=D("0"), tp_target="bb_mid")
+        bars = [_bar(i, "100", "101", "99", "100") for i in range(3)]
+        for bar in bars:
+            bar.features["bb_mid"] = 110.0
+
+        result = run_backtest(bars, ALWAYS, None, config)
+
+        assert result.trades == []
+        assert result.skipped_levels > 0
 
     def test_rules_must_pass(self):
         rules = [{"indicator": "rsi_14", "operator": "lt", "value": 30}]
@@ -167,19 +206,32 @@ def _synthetic_candles(n, start=100.0):
 
 class TestRunBacktestService:
 
-    def _make(self, strategy, history):
+    def _make(self, strategy, history, symbol="BTC/USDT"):
         strategy_repo = MagicMock()
         strategy_repo.get_by_id.return_value = strategy
         fetch = MagicMock()
         fetch.fetch.return_value = history
-        return RunBacktestService(strategy_repo=strategy_repo, fetch_history=fetch), fetch
+        symbol_repo = MagicMock()
+        symbol_repo.get_by_id.return_value = SimpleNamespace(symbol=symbol)
+        service = RunBacktestService(
+            strategy_repo=strategy_repo, fetch_history=fetch, symbol_repo=symbol_repo
+        )
+        return service, fetch
 
     @staticmethod
-    def _strategy(rules=ALWAYS, regime=None, risk="0.05"):
+    def _strategy(rules=ALWAYS, regime=None, risk="0.05", direction="long"):
         return SimpleNamespace(
             name="Prueba", version="1.0", rules=rules, regime_required=regime,
-            parameters={"risk_pct": risk},
+            parameters={"risk_pct": risk}, direction=direction, is_short=direction == "short",
         )
+
+    def test_short_strategy_on_spot_symbol_fails(self):
+        svc, fetch = self._make(self._strategy(direction="short"), ServiceResult.ok([]))
+
+        result = svc.run(strategy_id=1, symbol_id=1, timeframe_id=1, bars=100)
+
+        assert result.error.code == "BACKTEST_SHORT_NEEDS_PERPETUAL"
+        fetch.fetch.assert_not_called()
 
     def test_runs_on_real_indicators_and_caps_risk_at_one_percent(self):
         svc, fetch = self._make(self._strategy(), ServiceResult.ok(_synthetic_candles(900)))

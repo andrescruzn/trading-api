@@ -27,7 +27,13 @@ const columns: DataTableColumn<Signal>[] = [
 	{
 		id: 'action',
 		header: 'Acción',
-		cell: (row) => <SignalActionBadge action={row.action} />,
+		cell: (row) => (
+			<SignalActionBadge
+				action={row.action}
+				entryPrice={row.entry_price}
+				stopLoss={row.stop_loss}
+			/>
+		),
 	},
 	{
 		id: 'approved',

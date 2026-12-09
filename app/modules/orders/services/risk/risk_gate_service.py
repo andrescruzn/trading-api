@@ -12,14 +12,16 @@
 # 1. Kill switch global: TRADING_ENABLED=false → no sale ninguna orden
 #    (ni de agentes reales, ni sandbox, ni demo). No hay interruptor aparte
 #    por tipo: los tres conviven (demo 2026-10-26, sandbox 2026-12-01).
-# 2. Solo para órdenes que ABREN riesgo (buy en spot):
+# 2. Solo para órdenes que ABREN o aumentan riesgo (compra en spot; en
+#    perpetuos también la venta que abre o aumenta un corto):
 #    a. Notional máximo: qty × precio ≤ min(ORDER_MAX_NOTIONAL,
 #       risk_params.max_notional).
 #    b. Drawdown máximo del bot: si la pérdida realizada acumulada supera
 #       max_drawdown_pct del capital, el bot pasa a `error` y no abre más
 #       (queda en su historial como cambio del sistema).
-#    Las ventas (cerrar o reducir) no se bloquean por estas reglas: reducir
-#    riesgo siempre debe poder hacerse mientras el kill switch esté abierto.
+#    Las órdenes que cierran o reducen no se bloquean por estas reglas:
+#    reducir riesgo siempre debe poder hacerse mientras el kill switch
+#    esté abierto.
 # ======================================================================
 
 from __future__ import annotations
@@ -67,11 +69,19 @@ class RiskGateService:
         side: str,
         qty: Decimal,
         reference_price: Decimal,
+        opens: bool | None = None,
     ) -> ServiceResult[None]:
+        """
+        Args:
+            opens: True si la orden abre o aumenta la posición. None = se
+                   deduce del lado (buy abre), como antes de los cortos.
+        """
         if not settings.TRADING_ENABLED:
             return ServiceResult.fail(code="TRADING_DISABLED", http_status=503)
 
-        if side != "buy":
+        if opens is None:
+            opens = side == "buy"
+        if not opens:
             return ServiceResult.ok(data=None)
 
         # --------------------------------------------------------------

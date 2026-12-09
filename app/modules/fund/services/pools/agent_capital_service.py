@@ -94,12 +94,18 @@ class AgentCapitalService:
         return self._funding_repo.total_after(bot_id, 0)[1]
 
     def open_cost(self, bot_id: int) -> Decimal:
-        """Lo que hay en posiciones abiertas, a precio de costo."""
+        """
+        Lo que hay en posiciones abiertas, a precio de costo y con signo.
+
+        Un largo es un activo (la compra restó caja: se suma). Un corto de
+        perpetuo es una deuda: la venta que lo abrió sumó caja al flujo y
+        aquí resta lo mismo, así el capital no crece solo por abrirlo.
+        """
         return sum(
             (
                 p.qty * p.avg_price
                 for p in self._position_repo.list_by_bot(bot_id=bot_id)
-                if p.qty > 0
+                if p.qty != 0
             ),
             _ZERO,
         )

@@ -41,11 +41,14 @@ type Position = {
 	id: number;
 	bot_id: number;
 	symbol_id: number;
+	/** Con signo: negativa = corto (solo perpetuos). */
 	qty: number;
 	avg_price: number | null;
 	realized_pnl: number | null;
 	/** `true` si la posición está en cero (sin exposición). */
 	is_flat: boolean;
+	/** `long` | `short`; `null` si está en cero. */
+	direction: 'long' | 'short' | null;
 	updated_at: string | null;
 	/** Niveles que vigila el scheduler (posición abierta desde una señal aprobada). */
 	stop_loss: number | null;

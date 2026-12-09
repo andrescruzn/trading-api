@@ -9,13 +9,14 @@
 #   estén caídos. El take profit lo sigue vigilando el scheduler.
 #
 # REGLAS:
-# - place(): crea la Order (type=stop, side=sell, reason=stop_loss_native)
-#   con su client_order_id, la persiste ANTES de enviarla y la vincula a la
+# - place(): crea la Order (type=stop, del lado que cierra: sell en un
+#   largo, buy en un corto de perpetuo; reason=stop_loss_native) con su
+#   client_order_id, la persiste ANTES de enviarla y la vincula a la
 #   posición (positions.sl_order_id). Si el exchange no lo soporta o la
 #   rechaza → fail: la protección del scheduler queda de respaldo.
-# - cancel(): antes de cualquier otra venta de la posición (manual, señal
-#   SELL o take profit) hay que cancelar el SL nativo; si no, el exchange
-#   podría vender dos veces. Si ya no está abierto (se ejecutó) → fail
+# - cancel(): antes de cualquier otra orden que reduzca la posición
+#   (manual, señal o take profit) hay que cancelar el SL nativo; si no, el
+#   exchange podría cerrarla dos veces. Si ya no está abierto (se ejecutó) → fail
 #   ORDER_NATIVE_STOP_ACTIVE: la reconciliación actualizará la posición.
 # ======================================================================
 
@@ -64,12 +65,17 @@ class NativeStopService:
             Order(
                 id=0,
                 bot_id=bot.id,
-                side="sell",
+                side=position.closing_side() or "sell",
                 type="stop",
-                qty=position.qty,
+                qty=position.size,
                 status="new",
                 stop_price=stop_price,
-                meta={"symbol": symbol.symbol, "mode": bot.mode, "reason": "stop_loss_native"},
+                meta={
+                    "symbol": symbol.symbol,
+                    "mode": bot.mode,
+                    "reason": "stop_loss_native",
+                    "reduce_only": True,
+                },
                 ts=utc_now(),
             )
         )

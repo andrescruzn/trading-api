@@ -24,13 +24,16 @@
 # Exchange: Binance (CCXT_EXCHANGE_MAP, M2). Spot y perpetuos USDⓈ-M
 # (`XAU/USDT:USDT`: metales, materias primas, ETFs, acciones) desde el
 # 2026-10-26, con estas reglas en los perpetuos:
-# - Solo largos: toda venta y todo stop loss llevan `reduceOnly` (nunca
-#   abren un corto aunque la posición ya se haya cerrado en el exchange).
-# - 1x y margen aislado: antes de la primera compra de cada símbolo se fija
-#   `isolated` y apalancamiento 1 (una pérdida no toca el resto de la
-#   billetera de Futuros). La cuenta debe estar en modo one-way.
+# - Largos y cortos (desde 2026-12-09). La intención la decide
+#   CreateOrderService y viaja en `order.meta.reduce_only`: la orden que
+#   reduce o cierra lleva `reduceOnly` (si la posición ya no está en el
+#   exchange, no abre la contraria); la que abre o aumenta revisa mínimos
+#   y margen. Todo stop loss nativo lleva `reduceOnly`.
+# - 1x y margen aislado: antes de cada orden que abre se fija `isolated` y
+#   apalancamiento 1 (una pérdida no toca el resto de la billetera de
+#   Futuros). La cuenta debe estar en modo one-way.
 # - El USDT debe estar en la billetera de Futuros (lo pasa un super admin a
-#   mano): antes de comprar se revisa el margen libre.
+#   mano): antes de abrir se revisa el margen libre.
 # - Binance no devuelve la comisión al crear una orden de futuros: se suma
 #   de los trades de la orden.
 #
@@ -134,9 +137,11 @@ class LiveExecutor(ExecutorInterface):
         symbol_str = self._order_symbol(order)
         market = self._market(client, symbol_str)
         perpetual = is_perpetual(symbol_str)
-        # Las compras abren posición: revisan mínimos; vender cierra lo que hay
+        # Órdenes viejas sin la marca: la compra abría y la venta cerraba
+        reduce_only = bool((order.meta or {}).get("reduce_only", order.side != "buy"))
+        # La que abre revisa mínimos; la que reduce cierra lo que hay
         order.qty = self._precise_amount(
-            client, market, symbol_str, order, check_minimums=order.side == "buy"
+            client, market, symbol_str, order, check_minimums=not reduce_only
         )
 
         # ccxt espera: symbol (str), type (str), side (str), amount (float), price (float|None)
@@ -145,11 +150,11 @@ class LiveExecutor(ExecutorInterface):
 
         params: dict = {}
         if perpetual:
-            if order.side == "buy":
+            if reduce_only:
+                params["reduceOnly"] = True
+            else:
                 self._prepare_perpetual(client, bot, symbol_str)
                 self._check_futures_margin(client, market, order)
-            else:
-                params["reduceOnly"] = True
         if order.stop_price is not None:
             params["stopPrice"] = float(order.stop_price)
         if order.time_in_force is not None:
@@ -173,8 +178,9 @@ class LiveExecutor(ExecutorInterface):
 
     def place_stop_loss(self, order: Order, bot: Bot) -> ExecutionResult:
         """
-        Stop loss nativo: orden de venta a mercado que el exchange dispara al
-        tocar `order.stop_price`. Protege aunque la API esté caída.
+        Stop loss nativo: orden a mercado del lado que cierra (venta en un
+        largo, compra en un corto) que el exchange dispara al tocar
+        `order.stop_price`. Protege aunque la API esté caída.
 
         Raises:
             RuntimeError: el exchange no soporta stop loss por la API unificada
@@ -196,7 +202,7 @@ class LiveExecutor(ExecutorInterface):
         if order.client_order_id:
             params["clientOrderId"] = order.client_order_id
         if is_perpetual(symbol_str):
-            # Solo cierra el largo: si la posición ya no está, no abre un corto
+            # Solo cierra la posición: si ya no está, no abre la contraria
             params["reduceOnly"] = True
 
         response = self._send(
@@ -399,7 +405,7 @@ class LiveExecutor(ExecutorInterface):
 
     @staticmethod
     def _check_futures_margin(client, market: dict[str, Any], order: Order) -> None:
-        """Con 1x la compra usa como margen su valor completo: debe estar libre en Futuros."""
+        """Con 1x la orden que abre usa como margen su valor completo: debe estar libre en Futuros."""
         price = _reference_price(order)
         if not price:
             return

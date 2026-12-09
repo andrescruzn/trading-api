@@ -114,11 +114,32 @@ class TestComputePerformance:
         assert perf.total_fees == D("0.3")
         assert perf.realized_pnl == D("10")
 
-    def test_sell_without_position_is_ignored(self):
+    def test_sell_without_position_opens_a_short(self):
         perf = compute_performance([_fill("sell", "1", "100", 0)])
 
         assert perf.trades == 0
+        assert perf.open_qty == D("-1")
+        assert perf.open_avg_price == D("100")
+
+    def test_short_closed_lower_is_a_win(self):
+        fills = [_fill("sell", "2", "100", 0), _fill("buy", "2", "90", 1)]
+
+        perf = compute_performance(fills)
+
+        assert perf.trades == 1
+        assert perf.closed_trades[0].side == "short"
+        assert perf.realized_pnl == D("20")
         assert perf.open_qty == D("0")
+
+    def test_fill_that_crosses_sides_closes_and_opens_another(self):
+        fills = [_fill("buy", "1", "100", 0), _fill("sell", "3", "110", 1)]
+
+        perf = compute_performance(fills)
+
+        assert perf.trades == 1
+        assert perf.realized_pnl == D("10")
+        assert perf.open_qty == D("-2")
+        assert perf.open_avg_price == D("110")
 
 
 class TestGetBotPerformanceService:

@@ -117,12 +117,35 @@ const SIGNAL_REJECTION_LABELS: Record<SignalRejectionReason, string> = {
 	REGIME_MISMATCH: 'El régimen del mercado no es el que pide la estrategia.',
 	RULES_NOT_MET: 'No se cumplen todas las reglas de la estrategia.',
 	LLM_REJECTED: 'La IA descartó la operación.',
+	LEVELS_UNAVAILABLE:
+		'No se pudieron calcular el stop loss y el take profit: falta el ATR o la banda media no deja recorrido.',
+	// Motivos de señales anteriores al 2026-12-09, cuando la IA ponía los niveles
 	INCONSISTENT_LEVELS:
 		'Los niveles de la IA no son coherentes: el stop loss y el take profit deben quedar a lados opuestos de la entrada.',
 	ENTRY_TOO_FAR:
 		'La entrada que propuso la IA está demasiado lejos del precio actual.',
 	RR_RATIO_TOO_LOW: 'La operación no cumple el riesgo/beneficio mínimo de 2:1.',
 };
+
+/**
+ * Etiqueta de la acción de una señal: una venta cuyo stop loss queda por
+ * encima de la entrada abre un corto (perpetuos); las demás ventas cierran.
+ */
+function signalActionLabel(signal: {
+	action: SignalAction;
+	entry_price?: number | null;
+	stop_loss?: number | null;
+}): string {
+	if (
+		signal.action === 'sell' &&
+		signal.entry_price != null &&
+		signal.stop_loss != null &&
+		signal.stop_loss > signal.entry_price
+	) {
+		return 'Venta en corto';
+	}
+	return SIGNAL_ACTION_LABELS[signal.action] ?? signal.action;
+}
 
 function rejectionLabel(reason: string | null | undefined): string | null {
 	if (!reason) return null;
@@ -238,4 +261,5 @@ export {
 	SIGNAL_DECISION_LABELS,
 	SIGNAL_DECISION_VARIANTS,
 	SIGNAL_REJECTION_LABELS,
+	signalActionLabel,
 };

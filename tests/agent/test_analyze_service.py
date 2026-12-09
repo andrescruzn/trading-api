@@ -39,6 +39,7 @@ def make_strategy(
     regime_required: str | None = "trend_up",
     risk_pct: float = 0.01,
     rules: list | None = None,
+    direction: str = "long",
 ):
     """Crea una entidad Strategy mockeada."""
     s = MagicMock()
@@ -55,6 +56,8 @@ def make_strategy(
         "regime_required": regime_required,
         "risk_pct": risk_pct,
     }
+    s.direction = direction
+    s.is_short = direction == "short"
     return s
 
 
@@ -82,6 +85,9 @@ def make_timeframe(id: int = 1, code: str = "1h"):
 
 def make_candle(close: float = 42000.0):
     c = MagicMock()
+    c.open = Decimal(str(close))
+    c.high = Decimal(str(close * 1.002))
+    c.low = Decimal(str(close * 0.998))
     c.close = Decimal(str(close))
     return c
 
@@ -476,17 +482,15 @@ class TestLLMIntegration:
 
 class TestRRFilter:
 
-    def test_rejected_when_rr_ratio_too_low(self):
-        """
-        entry=42000, SL=41500, TP=42600
-        risk   = 42000 - 41500 = 500
-        reward = 42600 - 42000 = 600
-        rr     = 600 / 500 = 1.2  → menor a 2.0 → REJECTED
-        """
-        llm_resp = make_llm_response(
-            entry=42000, stop_loss=41500, take_profit=42600
-        )
-        svc = make_service(llm_response=llm_resp, min_rr_ratio=2.0)
+    @staticmethod
+    def _strategy(sl_atr: float, tp_atr: float, direction: str = "long", regime="trend_up"):
+        strategy = make_strategy(regime_required=regime, direction=direction)
+        strategy.parameters.update({"sl_atr": sl_atr, "tp_atr": tp_atr})
+        return strategy
+
+    def test_rejected_when_rr_ratio_too_low_without_calling_llm(self):
+        """SL a 1 ATR y TP a 1,2 ATR → R/R 1,2 < 2 → REJECTED sin gastar LLM."""
+        svc = make_service(strategy=self._strategy(1, 1.2), min_rr_ratio=2.0)
 
         result = svc.analyze(
             symbol_id=1, timeframe_id=1, strategy_id=1, account_id=1, feature_set_id=1
@@ -496,18 +500,11 @@ class TestRRFilter:
         assert result.data.rejection_reason == "RR_RATIO_TOO_LOW"
         assert result.data.rr_check_passed is False
         assert result.data.rr_ratio == pytest.approx(1.2, abs=0.01)
+        svc._llm.complete.assert_not_called()
 
     def test_approved_when_rr_ratio_meets_threshold(self):
-        """
-        entry=42000, SL=41000, TP=44000
-        risk   = 1000
-        reward = 2000
-        rr     = 2.0 → exactamente el mínimo → APPROVED
-        """
-        llm_resp = make_llm_response(
-            entry=42000, stop_loss=41000, take_profit=44000
-        )
-        svc = make_service(llm_response=llm_resp, min_rr_ratio=2.0)
+        """Por defecto SL 1,5 ATR y TP 3 ATR → R/R 2 → APPROVED."""
+        svc = make_service(min_rr_ratio=2.0)
 
         result = svc.analyze(
             symbol_id=1, timeframe_id=1, strategy_id=1, account_id=1, feature_set_id=1
@@ -516,6 +513,56 @@ class TestRRFilter:
         assert result.data.decision == "APPROVED"
         assert result.data.rr_check_passed is True
         assert result.data.rr_ratio == pytest.approx(2.0, abs=0.01)
+
+    def test_llm_prices_are_ignored(self):
+        """El LLM ya no pone niveles: aunque mande otros, valen los de Python."""
+        llm_resp = make_llm_response(entry=1, stop_loss=2, take_profit=3)
+        svc = make_service(llm_response=llm_resp)
+
+        result = svc.analyze(
+            symbol_id=1, timeframe_id=1, strategy_id=1, account_id=1, feature_set_id=1
+        )
+
+        # Cierre 42.000, ATR 850: SL = 42.000 − 1.275, TP = 42.000 + 2.550
+        assert result.data.entry == pytest.approx(42000.0)
+        assert result.data.stop_loss == pytest.approx(40725.0)
+        assert result.data.take_profit == pytest.approx(44550.0)
+
+    def test_short_on_spot_symbol_fails(self):
+        svc = make_service(strategy=self._strategy(1.5, 3, "short", "trend_down"))
+
+        result = svc.analyze(
+            symbol_id=1, timeframe_id=1, strategy_id=1, account_id=1, feature_set_id=1
+        )
+
+        assert result.success is False
+        assert result.error.code == "AGENT_SHORT_NEEDS_PERPETUAL"
+
+    def test_short_on_perpetual_mirrors_levels(self):
+        svc = make_service(
+            strategy=self._strategy(1.5, 3, "short", "trend_down"),
+            symbol=make_symbol(symbol="BTC/USDT:USDT"),
+            features=[make_features(regime="trend_down")],
+        )
+
+        result = svc.analyze(
+            symbol_id=1, timeframe_id=1, strategy_id=1, account_id=1, feature_set_id=1
+        )
+
+        assert result.data.decision == "APPROVED"
+        assert result.data.direction == "short"
+        assert result.data.stop_loss == pytest.approx(43275.0)
+        assert result.data.take_profit == pytest.approx(39450.0)
+
+    def test_llm_receives_the_computed_trade(self):
+        svc = make_service()
+
+        svc.analyze(symbol_id=1, timeframe_id=1, strategy_id=1, account_id=1, feature_set_id=1)
+
+        message = svc._llm.complete.call_args.kwargs["user_message"]
+        assert "DIRECTION: LONG" in message
+        assert "RISK/REWARD: 2.00" in message
+        assert "RECENT CANDLES" in message
 
 
 # ======================================================================
@@ -526,20 +573,16 @@ class TestPositionSizing:
 
     def test_position_size_calculation(self):
         """
-        Capital = 10,000 USDT
-        risk_pct = 1% = 0.01
-        entry = 42,000 | SL = 41,000
-        price_risk = 1,000
-        position_size = 10,000 × 0.01 / 1,000 = 0.1 BTC
+        Capital = 10.000 USDT · riesgo 1 % = 100 USDT
+        entry = 42.000 | SL a 1 ATR (1.000) = 41.000
+        position_size = 100 / 1.000 = 0,1 BTC
         """
         strategy = make_strategy(risk_pct=0.01)
-        llm_resp = make_llm_response(
-            entry=42000, stop_loss=41000, take_profit=44000
-        )
+        strategy.parameters.update({"sl_atr": 1, "tp_atr": 2})
         svc = make_service(
             strategy=strategy,
             balance=make_balance(free=10000.0),
-            llm_response=llm_resp,
+            features=[make_features(atr_14=1000.0)],
         )
 
         result = svc.analyze(
@@ -547,6 +590,7 @@ class TestPositionSizing:
         )
 
         assert result.data.decision == "APPROVED"
+        assert result.data.stop_loss == pytest.approx(41000.0)
         assert result.data.position_size == pytest.approx(0.1, abs=1e-6)
 
 
@@ -557,24 +601,19 @@ class TestPositionSizing:
 class TestFullApprovedPath:
 
     def test_full_analysis_approved(self):
-        """
-        Prueba el camino completo desde datos → LLM → resultado APPROVED.
-        Verifica que todas las fases estén marcadas como exitosas.
-        """
+        """Camino completo: datos → reglas → niveles → veto del LLM → APPROVED."""
         strategy = make_strategy(
             regime_required="trend_up",
             risk_pct=0.01,
             rules=[{"indicator": "rsi_14", "operator": "lt", "value": 40}],
         )
-        features = [make_features(regime="trend_up", rsi_14=32.0)]
-        llm_resp = make_llm_response(
-            entry=42000, stop_loss=41000, take_profit=44000, confidence=0.85
-        )
+        strategy.parameters.update({"sl_atr": 1, "tp_atr": 2})
+        features = [make_features(regime="trend_up", rsi_14=32.0, atr_14=1000.0)]
         svc = make_service(
             strategy=strategy,
             features=features,
             balance=make_balance(free=10000.0),
-            llm_response=llm_resp,
+            llm_response=make_llm_response(confidence=0.85),
         )
 
         result = svc.analyze(
@@ -594,5 +633,4 @@ class TestFullApprovedPath:
         assert result.data.position_size == pytest.approx(0.1, abs=1e-6)
         assert result.data.confidence == pytest.approx(0.85)
         assert result.data.meta["symbol"] == "BTC/USDT"
-        # El LLM fue llamado exactamente una vez
         svc._llm.complete.assert_called_once()

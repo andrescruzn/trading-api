@@ -10,19 +10,21 @@
 #   2. Validar parámetros de la orden (side, type, qty, price)
 #   3. Validar la señal vinculada (del mismo bot, aprobada, misma dirección
 #      y sin otra orden activa)
-#   4. Precio de referencia y regla de spot: no vender más de lo que hay
-#   5. RiskGate: kill switch, live apagado, notional máximo, drawdown
-#   5b. Venta de una posición con SL nativo (live): cancelarlo primero
+#   4. Precio de referencia e intención: la orden ABRE/aumenta posición o
+#      la REDUCE. Spot: no se vende más de lo que hay. Perpetuo: una venta
+#      estando flat abre un corto; ninguna orden voltea de lado.
+#   5. RiskGate: kill switch, notional máximo, drawdown (solo si abre)
+#   5b. Orden que reduce una posición con SL nativo (live): cancelarlo primero
 #   6. Persistir la Order (status="new") con su client_order_id y COMMIT:
 #      la intención queda registrada antes de hablar con el exchange
 #   7. Ejecutar (paper o live) y registrar el resultado REAL:
 #      filled / partially_filled → Fill + Position; sent → solo la orden;
 #      rechazo → rejected; sin respuesta → sent + needs_reconciliation
 #   8. Commit y hook de alertas
-#   9. Protección (opcional, compras a mercado; también la de las
-#      señales): SL/TP en la posición y, en live, el SL como orden nativa.
-#      Si la compra no se ejecutó al instante (sent / sin respuesta), queda
-#      pendiente en `meta.protection` y la aplica la reconciliación.
+#   9. Protección (opcional, órdenes a mercado que abren posición; también
+#      la de las señales): SL/TP en la posición y, en live, el SL como
+#      orden nativa. Si no se ejecutó al instante (sent / sin respuesta),
+#      queda pendiente en `meta.protection` y la aplica la reconciliación.
 #
 # DECISIÓN DE DISEÑO — Persistir antes de enviar:
 #   Si se revierte la orden cuando la llamada al exchange falla por red,
@@ -42,6 +44,7 @@ from app.modules.accounts.domain.account_repository import AccountRepository
 from app.modules.bots.domain.bot_entity import Bot
 from app.modules.bots.domain.bot_repository import BotRepository
 from app.modules.bots.domain.signal_repository import SignalRepository
+from app.modules.market.domain.ccxt_exchanges import is_perpetual
 from app.modules.bots.services.bots.bot_access import find_accessible_bot
 from app.modules.market.domain.candle_repository import CandleRepository
 from app.modules.market.domain.symbol_repository import SymbolRepository
@@ -81,11 +84,14 @@ class CreateOrderService:
     - type 'limit' y 'stop_limit' requieren price > 0.
     - type 'stop' y 'stop_limit' requieren stop_price > 0.
     - qty debe ser > 0. En spot no hay cortos: no se vende más de la posición.
+      En perpetuos (1x) una venta estando flat abre un corto; ninguna
+      orden voltea la posición de lado (ORDER_NO_FLIP).
     - signal_id, si viene: señal del mismo bot, aprobada, con la misma
       dirección y sin otra orden activa (una señal = una orden).
     - Toda orden pasa por el RiskGate antes de ejecutarse.
-    - Protección manual (stop_loss / take_profit): solo compras a mercado
-      (una límite no se sabe cuándo se ejecuta), SL < precio < TP, R/R ≥
+    - Protección manual (stop_loss / take_profit): solo órdenes a mercado
+      que abren o aumentan posición (una límite no se sabe cuándo se
+      ejecuta); largo SL < precio < TP, corto TP < precio < SL; R/R ≥
       `min_rr_ratio` si vienen los dos, y no sobre una posición que ya tiene
       SL nativo (cubriría solo la cantidad anterior).
     """
@@ -148,7 +154,8 @@ class CreateOrderService:
             reason:          origen de la orden para el historial (`meta.reason`):
                              manual, signal, stop_loss, take_profit.
             stop_loss / take_profit: protección manual de la posición (solo
-                             compras a mercado). Las señales la ponen aparte.
+                             órdenes a mercado que abren). Las señales la
+                             ponen aparte.
         """
 
         # ------------------------------------------------------------------
@@ -210,7 +217,7 @@ class CreateOrderService:
                 return signal_check
 
         # ------------------------------------------------------------------
-        # 4. Símbolo, precio de referencia y regla de spot (sin cortos)
+        # 4. Símbolo, precio de referencia e intención (abre o reduce)
         # ------------------------------------------------------------------
         symbol = self._symbol_repo.get_by_id(bot.symbol_id)
         if symbol is None:
@@ -224,27 +231,27 @@ class CreateOrderService:
             bot_id=bot_id,
             symbol_id=bot.symbol_id,
         )
+        perpetual = is_perpetual(symbol.symbol)
+        held = position.qty if position is not None else Decimal("0")
+        intent = self._intent(side, qty, held, perpetual)
+        if not intent.success:
+            return intent
+        opens = intent.data
+
         wants_protection = stop_loss is not None or take_profit is not None
         if wants_protection:
             protection_check = self._check_protection(
-                side, order_type, reference_price, stop_loss, take_profit, position
+                side, order_type, reference_price, stop_loss, take_profit, position, opens
             )
             if not protection_check.success:
                 return protection_check
 
-        if side == "sell":
-            held = position.qty if position is not None else Decimal("0")
-            if qty > held:
-                return ServiceResult.fail(
-                    code="ORDER_SELL_EXCEEDS_POSITION",
-                    http_status=422,
-                    meta={"held": str(held)},
-                )
-
         # ------------------------------------------------------------------
         # 5. Salvaguardas del servidor
         # ------------------------------------------------------------------
-        gate = self._risk_gate.check(bot=bot, side=side, qty=qty, reference_price=reference_price)
+        gate = self._risk_gate.check(
+            bot=bot, side=side, qty=qty, reference_price=reference_price, opens=opens
+        )
         if not gate.success:
             return ServiceResult.fail(
                 code=gate.error.code,
@@ -253,11 +260,11 @@ class CreateOrderService:
             )
 
         # ------------------------------------------------------------------
-        # 5b. Un SL nativo vivo vendería otra vez la misma posición: se
-        #     cancela antes de cualquier otra venta
+        # 5b. Un SL nativo vivo cerraría otra vez la misma posición: se
+        #     cancela antes de cualquier orden que la reduzca
         # ------------------------------------------------------------------
         if (
-            side == "sell"
+            not opens
             and position is not None
             and position.has_native_stop()
             and self._native_stop is not None
@@ -291,6 +298,8 @@ class CreateOrderService:
                     "reason": reason or ("signal" if signal_id else "manual"),
                     # Para validar mínimos y margen en live sin pedir otro precio
                     "reference_price": str(reference_price),
+                    # Solo reduce la posición (reduceOnly en perpetuos live)
+                    "reduce_only": not opens,
                 },
                 ts=utc_now(),
             )
@@ -348,6 +357,7 @@ class CreateOrderService:
                 fill_qty=fill.qty,
                 fill_price=fill.price,
                 side=side,
+                allow_short=perpetual,
             )
         elif wants_protection:
             # Sin ejecución todavía: la reconciliación aplica la protección
@@ -363,7 +373,7 @@ class CreateOrderService:
         self._fire_order_alerts(order, bot_id)
 
         # ------------------------------------------------------------------
-        # 9. Protección de la posición abierta por esta compra
+        # 9. Protección de la posición abierta por esta orden
         # ------------------------------------------------------------------
         if (
             wants_protection
@@ -396,6 +406,32 @@ class CreateOrderService:
 
         return ServiceResult.ok(data=None)
 
+    @staticmethod
+    def _intent(
+        side: str, qty: Decimal, held: Decimal, perpetual: bool
+    ) -> ServiceResult[bool]:
+        """
+        True si la orden abre o aumenta la posición; False si la reduce.
+
+        - Spot: una venta nunca pasa de lo que hay (ORDER_SELL_EXCEEDS_POSITION).
+        - Perpetuo: una venta estando flat abre un corto; una orden que
+          reduce no puede pasar de la posición (sin volteo, ORDER_NO_FLIP).
+        """
+        increases = held == Decimal("0") or (held > 0) == (side == "buy")
+        if not perpetual and side == "sell" and qty > held:
+            return ServiceResult.fail(
+                code="ORDER_SELL_EXCEEDS_POSITION",
+                http_status=422,
+                meta={"held": str(held)},
+            )
+        if not increases and qty > abs(held):
+            return ServiceResult.fail(
+                code="ORDER_NO_FLIP",
+                http_status=422,
+                meta={"held": str(abs(held))},
+            )
+        return ServiceResult.ok(data=increases)
+
     def _check_protection(
         self,
         side: str,
@@ -404,23 +440,26 @@ class CreateOrderService:
         stop_loss: Decimal | None,
         take_profit: Decimal | None,
         position,
+        opens: bool,
     ) -> ServiceResult[None]:
-        if side != "buy" or order_type != "market":
+        if not opens or order_type != "market":
             return ServiceResult.fail(code="ORDER_PROTECTION_MARKET_BUY_ONLY", http_status=422)
-        if stop_loss is not None and stop_loss >= reference_price:
+        # Largo: SL abajo y TP arriba; corto (venta en perpetuo): el espejo
+        sign = Decimal("1") if side == "buy" else Decimal("-1")
+        if stop_loss is not None and (reference_price - stop_loss) * sign <= 0:
             return ServiceResult.fail(
                 code="ORDER_INVALID_STOP_LOSS",
                 http_status=422,
                 meta={"price": str(reference_price)},
             )
-        if take_profit is not None and take_profit <= reference_price:
+        if take_profit is not None and (take_profit - reference_price) * sign <= 0:
             return ServiceResult.fail(
                 code="ORDER_INVALID_TAKE_PROFIT",
                 http_status=422,
                 meta={"price": str(reference_price)},
             )
         if stop_loss is not None and take_profit is not None:
-            ratio = (take_profit - reference_price) / (reference_price - stop_loss)
+            ratio = abs(take_profit - reference_price) / abs(reference_price - stop_loss)
             if ratio < self._min_rr_ratio:
                 return ServiceResult.fail(
                     code="ORDER_PROTECTION_RR_TOO_LOW",

@@ -32,10 +32,22 @@ class Strategy:
     Regla de coherencia:
     - trend_following  → regime_required debe ser trend_up o trend_down
     - mean_reversion   → regime_required debe ser sideways o None
+
+    Dirección (`parameters.direction`):
+    - long  : abre compras (spot o perpetuo)
+    - short : abre ventas en corto (solo perpetuos)
+    - Sin declarar: short si el régimen es trend_down, long en otro caso.
+    - long no opera en trend_down ni short en trend_up.
+
+    Niveles (opcionales, ver strategies/domain/trade_levels.py):
+    - sl_atr / tp_atr: distancia del SL y del TP en ATRs (1,5 / 3)
+    - tp_target: "bb_mid" para que el TP sea la banda media (reversión)
     """
 
     VALID_TYPES = ("trend_following", "mean_reversion")
     VALID_REGIMES = ("trend_up", "trend_down", "sideways")
+    VALID_DIRECTIONS = ("long", "short")
+    VALID_TP_TARGETS = ("atr", "bb_mid")
 
     # Coherencia: qué regímenes acepta cada tipo de estrategia
     _ALLOWED_REGIMES: dict[str, tuple[str, ...]] = {
@@ -79,6 +91,18 @@ class Strategy:
     def rules(self) -> list[dict[str, Any]]:
         return self.parameters.get("rules", [])
 
+    @property
+    def direction(self) -> str:
+        """long | short; si no se declara, se deduce del régimen."""
+        declared = self.parameters.get("direction")
+        if declared in self.VALID_DIRECTIONS:
+            return declared
+        return "short" if self.regime_required == "trend_down" else "long"
+
+    @property
+    def is_short(self) -> bool:
+        return self.direction == "short"
+
     # ------------------------------------------------------------------
     # Validaciones de negocio
     # ------------------------------------------------------------------
@@ -99,3 +123,25 @@ class Strategy:
         if self.strategy_type not in self._ALLOWED_REGIMES:
             return False
         return self.regime_required in self._ALLOWED_REGIMES[self.strategy_type]
+
+    def is_valid_direction(self) -> bool:
+        """Dirección conocida y que no opere contra el régimen que pide."""
+        declared = self.parameters.get("direction")
+        if declared is not None and declared not in self.VALID_DIRECTIONS:
+            return False
+        if self.direction == "long" and self.regime_required == "trend_down":
+            return False
+        if self.direction == "short" and self.regime_required == "trend_up":
+            return False
+        return True
+
+    def has_valid_levels(self) -> bool:
+        """sl_atr / tp_atr positivos si vienen; tp_target conocido."""
+        for key in ("sl_atr", "tp_atr"):
+            value = self.parameters.get(key)
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+                return False
+        target = self.parameters.get("tp_target")
+        return target is None or target in self.VALID_TP_TARGETS

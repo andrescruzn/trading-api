@@ -71,10 +71,12 @@ def make_analysis_result(
     position_size: float | None = 0.02,
     rr_ratio: float | None = 2.0,
     confidence: float | None = 0.85,
+    direction: str = "long",
 ) -> MagicMock:
     """Crea un AnalysisResult mock con los valores dados."""
     result = MagicMock()
     result.approved = approved
+    result.direction = direction
     result.entry = entry
     result.stop_loss = stop_loss
     result.take_profit = take_profit
@@ -260,12 +262,13 @@ class TestApprovedSignalDirection:
         assert result.data.action == "buy"
         assert result.data.approved is True
 
-    def test_entry_less_than_stop_loss_infers_sell(self):
-        # entry=49000, SL=50000 → entry < SL → SELL (short)
+    def test_short_strategy_gives_sell(self):
+        # La acción sale de la dirección de la estrategia, no de entry vs SL
         ar = make_analysis_result(
             approved=True,
             entry=49000.0,
             stop_loss=50000.0,
+            direction="short",
         )
         service, _, _, _, _ = make_service(analysis_result=ar)
 

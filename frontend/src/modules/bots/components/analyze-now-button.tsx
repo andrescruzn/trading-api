@@ -4,7 +4,7 @@ import type { Bot, Signal } from '@/modules/bots/api/bots.api';
 import { useGenerateSignalMutation } from '@/modules/bots/hooks/use-bots-mutations';
 import {
 	rejectionLabel,
-	SIGNAL_ACTION_LABELS,
+	signalActionLabel,
 } from '@/modules/bots/lib/bots-labels';
 import { getErrorMessage } from '@/modules/shared/lib/get-error-message';
 import { Button } from '@/modules/ui/components/button';
@@ -39,7 +39,7 @@ export function AnalyzeNowButton({
 				toast.add({
 					title: 'Análisis listo',
 					description: signal.approved
-						? `${SIGNAL_ACTION_LABELS[signal.action]}: pasó todos los filtros.`
+						? `${signalActionLabel(signal)}: pasó todos los filtros.`
 						: (rejectionLabel(signal.reasons?.rejection_reason) ??
 							'La operación no pasó los filtros.'),
 					type: signal.approved ? 'success' : 'info',

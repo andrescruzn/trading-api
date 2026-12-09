@@ -36,8 +36,8 @@ SIGNAL_ERROR_MESSAGES: dict[str, str] = {
     ),
     "AGENT_LLM_CALL_FAILED":     "No pudimos contactar a la IA. Inténtalo de nuevo en unos minutos.",
     "AGENT_LLM_PARSE_ERROR":     "La IA respondió en un formato inesperado. Inténtalo de nuevo.",
-    "AGENT_LLM_MISSING_PRICES":  "La IA no propuso entrada, stop loss y take profit. Inténtalo de nuevo.",
-    "AGENT_INVALID_PRICE_RISK": (
-        "La entrada y el stop loss son iguales, así que no se puede calcular el tamaño de la posición."
+    "AGENT_SHORT_NEEDS_PERPETUAL": (
+        "Esta estrategia vende en corto y eso solo se puede en un perpetuo. "
+        "Usa un símbolo terminado en :USDT, por ejemplo BTC/USDT:USDT."
     ),
 }

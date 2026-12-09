@@ -56,7 +56,11 @@ export function PendingSignalsCard() {
 						>
 							<div className="flex min-w-0 flex-col gap-1">
 								<div className="flex flex-wrap items-center gap-2">
-									<SignalActionBadge action={signal.action} />
+									<SignalActionBadge
+										action={signal.action}
+										entryPrice={signal.entry_price}
+										stopLoss={signal.stop_loss}
+									/>
 									<Link
 										to="/agents/$agentId"
 										params={{ agentId: String(signal.bot_id) }}

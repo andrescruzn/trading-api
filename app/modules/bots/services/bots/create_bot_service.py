@@ -37,6 +37,7 @@ from app.modules.market.domain.ccxt_exchanges import is_perpetual
 from app.modules.market.domain.symbol_repository import SymbolRepository
 from app.modules.market.domain.timeframe_repository import TimeframeRepository
 from app.modules.strategies.domain.strategy_repository import StrategyRepository
+from app.modules.strategies.domain.trade_levels import level_feature_keys
 
 # Tope del monto simulado: evita cifras absurdas que rompan el DECIMAL(30,12)
 MAX_DEMO_CAPITAL = Decimal("1000000000")
@@ -149,6 +150,10 @@ class CreateBotService:
         if symbol is None or not symbol.is_active:
             return ServiceResult.fail(code="BOT_SYMBOL_NOT_FOUND", http_status=404)
 
+        # Un corto solo existe en perpetuos: en spot no se vende lo que no se tiene
+        if strategy.is_short and not is_perpetual(symbol.symbol):
+            return ServiceResult.fail(code="BOT_SHORT_NEEDS_PERPETUAL", http_status=422)
+
         timeframe = self._timeframe_repo.get_by_id(timeframe_id)
         if timeframe is None:
             return ServiceResult.fail(code="BOT_TIMEFRAME_NOT_FOUND", http_status=404)
@@ -161,7 +166,11 @@ class CreateBotService:
         if feature_set is None:
             return ServiceResult.fail(code="BOT_FEATURE_SET_NOT_FOUND", http_status=404)
 
-        if not is_compatible(strategy.rules, outputs_for(feature_set.spec)):
+        outputs = outputs_for(feature_set.spec)
+        # Lo que piden las reglas y lo que necesitan el SL/TP (ATR, banda media)
+        if not is_compatible(strategy.rules, outputs) or not level_feature_keys(
+            strategy.parameters
+        ) <= outputs:
             return ServiceResult.fail(code="BOT_FEATURE_SET_INCOMPATIBLE", http_status=422)
 
         # ------------------------------------------------------------------

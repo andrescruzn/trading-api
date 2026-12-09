@@ -153,6 +153,7 @@ type SignalRejectionReason =
 	| 'REGIME_MISMATCH'
 	| 'RULES_NOT_MET'
 	| 'LLM_REJECTED'
+	| 'LEVELS_UNAVAILABLE'
 	| 'INCONSISTENT_LEVELS'
 	| 'ENTRY_TOO_FAR'
 	| 'RR_RATIO_TOO_LOW';
@@ -169,6 +170,8 @@ type SignalRuleDetail = {
 type SignalReasons = {
 	decision?: 'APPROVED' | 'REJECTED';
 	rejection_reason?: SignalRejectionReason | string | null;
+	/** Dirección de la estrategia: `long` (compra) o `short` (venta en corto, perpetuos). */
+	direction?: 'long' | 'short' | null;
 	reasoning?: string;
 	regime_check_passed?: boolean;
 	rules_check_passed?: boolean;

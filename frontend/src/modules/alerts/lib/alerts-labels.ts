@@ -52,7 +52,7 @@ const PERIODIC_RULE_NOTE =
 const SIGNAL_ACTION_LABELS: Record<SignalActionFilter, string> = {
 	any: 'Cualquier señal',
 	buy: 'Solo compra',
-	sell: 'Solo venta',
+	sell: 'Solo venta (incluye en corto)',
 	hold: 'Solo mantener',
 };
 

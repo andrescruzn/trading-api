@@ -175,7 +175,8 @@ class SettleAgentService:
         blockers: list[str] = []
         if bot.status == "running":
             blockers.append("FUND_SETTLE_BOT_RUNNING")
-        if self._capital.open_cost(bot.id) > 0:
+        # Largos (> 0) y cortos (< 0): con cualquier posición abierta no se liquida
+        if self._capital.open_cost(bot.id) != 0:
             blockers.append("FUND_SETTLE_OPEN_POSITIONS")
         if self._has_open_orders(bot.id):
             blockers.append("FUND_SETTLE_OPEN_ORDERS")

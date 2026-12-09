@@ -64,6 +64,10 @@ BOT_ERROR_MESSAGES: dict[str, str] = {
     ),
     "BOT_TIMEFRAME_NOT_FOUND":     "No encontramos ese timeframe.",
     "BOT_FEATURE_SET_NOT_FOUND":   "No encontramos ese conjunto de indicadores.",
+    "BOT_SHORT_NEEDS_PERPETUAL": (
+        "Esta estrategia vende en corto y eso solo se puede en un perpetuo. "
+        "Elige un mercado terminado en :USDT, por ejemplo BTC/USDT:USDT."
+    ),
     "BOT_FEATURE_SET_INCOMPATIBLE": (
         "Ese conjunto de indicadores no calcula todo lo que pide la estrategia. "
         "Elige uno compatible."

@@ -28,7 +28,7 @@ DECISION_MESSAGES: dict[str, str] = {
     "SIGNAL_NOT_FOUND":           "No encontramos esta señal en tu cuenta.",
     "SIGNAL_PRICE_MOVED":         "El precio se movió y la operación ya no cumple el riesgo/beneficio mínimo. No se ejecutó.",
     "SIGNAL_POSITION_ALREADY_OPEN": "El agente ya tiene una posición abierta. No se ejecutó.",
-    "SIGNAL_NO_POSITION":         "El agente no tiene una posición que vender. No se ejecutó.",
+    "SIGNAL_NO_POSITION":         "El agente no tiene una posición que cerrar. No se ejecutó.",
     "TRADING_DISABLED":           "El envío de órdenes está detenido por el administrador. No se ejecutó.",
     "BOT_NOT_RUNNING":            "El agente no está activo. Inícialo y vuelve a intentarlo.",
     "BOT_MAX_DRAWDOWN_REACHED":   "El agente alcanzó su pérdida máxima y se detuvo. No se ejecutó.",
@@ -59,7 +59,15 @@ BUTTON_OPEN_APP = "Ver en Trading App"
 _ACTION_LINE = {
     "buy": "🟢 Compra por aprobar",
     "sell": "🔴 Venta por aprobar",
+    "short": "🔴 Venta en corto por aprobar",
 }
+
+
+def action_key(action: str, entry: Decimal | None, stop_loss: Decimal | None) -> str:
+    """`short` si la venta abre un corto (SL sobre la entrada); si no, la acción."""
+    if action == "sell" and entry is not None and stop_loss is not None and stop_loss > entry:
+        return "short"
+    return action
 
 
 # Tipo de agente en los avisos: los mismos nombres que en la app
@@ -103,7 +111,7 @@ def pending_signal_text(
 ) -> str:
     """Mensaje HTML de una señal pendiente (todo texto variable escapado)."""
     lines = [
-        f"<b>{_ACTION_LINE.get(action, 'Señal por aprobar')} · "
+        f"<b>{_ACTION_LINE.get(action_key(action, entry, stop_loss), 'Señal por aprobar')} · "
         f"{html.escape(symbol)} · {html.escape(timeframe)}</b>",
         f"Entrada ${format_number(entry)} · SL ${format_number(stop_loss)} · "
         f"TP ${format_number(take_profit)}",
@@ -120,6 +128,7 @@ def pending_signal_text(
 _SHARED_ACTION_LINE = {
     "buy": "🟢 Compra",
     "sell": "🔴 Venta",
+    "short": "🔴 Venta en corto",
 }
 
 
@@ -141,7 +150,7 @@ def shared_signal_text(
     el capital del dueño y el nombre puede identificarlo.
     """
     return "\n".join([
-        f"<b>{_SHARED_ACTION_LINE.get(action, 'Señal')} · "
+        f"<b>{_SHARED_ACTION_LINE.get(action_key(action, entry, stop_loss), 'Señal')} · "
         f"{html.escape(symbol)} · {html.escape(timeframe)}</b>",
         f"Entrada ${format_number(entry)} · SL ${format_number(stop_loss)} · "
         f"TP ${format_number(take_profit)}",

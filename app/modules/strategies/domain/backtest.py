@@ -11,12 +11,15 @@
 # - Señal al CIERRE de una vela: régimen requerido + todas las reglas
 #   (strategies/domain/rule_evaluation.py, la misma de la IA) y ATR > 0.
 # - Entrada en la APERTURA de la vela siguiente (sin mirar el futuro).
-# - Solo largos (spot): una estrategia que pide trend_down no abre nada.
-# - SL = entrada − sl_atr × ATR · TP = entrada + tp_atr × ATR (2:1 con
-#   1,5 y 3). Tamaño: capital × risk_pct / (entrada − SL), sin pasar del
-#   capital disponible (sin apalancamiento).
+# - Dirección de la estrategia: largo o corto. Los cortos solo en
+#   perpetuos (`allow_short`); en spot una estrategia corta no abre nada.
+# - Niveles con strategies/domain/trade_levels.py, los mismos del agente
+#   (1,5 / 3 ATR por defecto, o TP en la banda media). Si el R/R no llega
+#   al mínimo, la operación no se abre (el agente la rechazaría).
+# - Tamaño: capital × risk_pct / |entrada − SL|, sin pasar del capital
+#   disponible (sin apalancamiento, 1x).
 # - Salida: si la vela toca el SL sale en el SL (o en la apertura si abrió
-#   por debajo: hueco de precio); si toca el TP sale en el TP. Si toca los
+#   más allá: hueco de precio); si toca el TP sale en el TP. Si toca los
 #   dos en la misma vela gana el SL (peor caso, igual que la app).
 # - Comisión `fee_pct` por lado sobre el monto operado.
 # - Una sola posición a la vez; al final, la abierta se cierra al último
@@ -30,6 +33,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from app.modules.strategies.domain.rule_evaluation import rules_pass
+from app.modules.strategies.domain.trade_levels import compute_levels
 
 _ZERO = Decimal("0")
 
@@ -51,6 +55,9 @@ class BacktestConfig:
     sl_atr: Decimal = Decimal("1.5")
     tp_atr: Decimal = Decimal("3")
     fee_pct: Decimal = Decimal("0.001")
+    min_rr: Decimal = Decimal("2")
+    tp_target: str | None = None    # None/"atr" o "bb_mid"
+    allow_short: bool = False       # solo perpetuos
 
 
 @dataclass
@@ -64,13 +71,19 @@ class BacktestTrade:
     exit_price: Decimal | None = None
     exit_reason: str | None = None  # stop_loss | take_profit | end
     fees: Decimal = _ZERO
+    side: str = "long"              # long | short
+
+    @property
+    def is_long(self) -> bool:
+        return self.side == "long"
 
     @property
     def pnl(self) -> Decimal:
-        """Resultado neto (después de comisiones)."""
+        """Resultado neto (después de comisiones); en corto gana si baja."""
         if self.exit_price is None:
             return _ZERO
-        return (self.exit_price - self.entry_price) * self.qty - self.fees
+        sign = Decimal("1") if self.is_long else Decimal("-1")
+        return (self.exit_price - self.entry_price) * self.qty * sign - self.fees
 
     @property
     def return_pct(self) -> Decimal:
@@ -85,6 +98,7 @@ class BacktestResult:
     bars: int = 0
     signals: int = 0            # velas que cumplieron régimen + reglas
     skipped_in_position: int = 0
+    skipped_levels: int = 0     # señales sin niveles válidos o con R/R bajo
     buy_and_hold_pct: Decimal | None = None
     equity_curve: list[tuple[datetime, Decimal]] = field(default_factory=list)
 
@@ -94,6 +108,7 @@ def run_backtest(
     rules: list[dict],
     regime_required: str | None,
     config: BacktestConfig,
+    direction: str = "long",
 ) -> BacktestResult:
     """Simula la estrategia sobre `bars` (de la más antigua a la más nueva)."""
     result = BacktestResult(final_capital=config.initial_capital, bars=len(bars))
@@ -109,7 +124,7 @@ def run_backtest(
                 open_trade = None
 
         # 2) Señal al cierre → entrada en la apertura de la siguiente
-        if not _signal(bar, rules, regime_required):
+        if not _signal(bar, rules, regime_required, direction, config):
             continue
         result.signals += 1
         if open_trade is not None:
@@ -117,7 +132,9 @@ def run_backtest(
             continue
         if i + 1 >= len(bars):
             break
-        open_trade = _open(bars[i + 1], Decimal(str(bar.features["atr_14"])), capital, config)
+        open_trade = _open(bars[i + 1], bar.features, capital, config, direction)
+        if open_trade is None:
+            result.skipped_levels += 1
 
     # 3) Lo que quede abierto se cierra al último cierre
     if open_trade is not None and bars:
@@ -130,14 +147,20 @@ def run_backtest(
     return result
 
 
-def _signal(bar: BacktestBar, rules: list[dict], regime_required: str | None) -> bool:
+def _signal(
+    bar: BacktestBar,
+    rules: list[dict],
+    regime_required: str | None,
+    direction: str,
+    config: BacktestConfig,
+) -> bool:
     features = bar.features
     if not features:
         return False
-    regime = features.get("regime")
-    # Spot: solo largos. Una estrategia de tendencia bajista nunca abre.
-    if regime_required == "trend_down":
+    # Un corto solo se abre en perpetuos
+    if direction == "short" and not config.allow_short:
         return False
+    regime = features.get("regime")
     if regime_required is not None and regime != regime_required:
         return False
     atr = features.get("atr_14")
@@ -147,15 +170,23 @@ def _signal(bar: BacktestBar, rules: list[dict], regime_required: str | None) ->
 
 
 def _open(
-    bar: BacktestBar, atr: Decimal, capital: Decimal, config: BacktestConfig
+    bar: BacktestBar,
+    signal_features: dict,
+    capital: Decimal,
+    config: BacktestConfig,
+    direction: str,
 ) -> BacktestTrade | None:
-    entry = bar.open
-    stop = entry - config.sl_atr * atr
-    if stop <= _ZERO or entry <= _ZERO:
+    levels = compute_levels(
+        direction,
+        bar.open,
+        signal_features,
+        {"sl_atr": config.sl_atr, "tp_atr": config.tp_atr, "tp_target": config.tp_target},
+    )
+    if levels is None or levels.rr_ratio < config.min_rr:
         return None
-    risk_per_unit = entry - stop
-    qty = capital * config.risk_pct / risk_per_unit
-    # Spot sin apalancamiento: no se compra más de lo que hay (con comisión)
+    entry = levels.entry
+    qty = capital * config.risk_pct / levels.risk_per_unit
+    # Sin apalancamiento: no se opera más de lo que hay (con comisión)
     max_qty = capital / (entry * (Decimal("1") + config.fee_pct))
     qty = min(qty, max_qty)
     if qty <= _ZERO:
@@ -164,21 +195,31 @@ def _open(
         entry_ts=bar.ts,
         entry_price=entry,
         qty=qty,
-        stop_loss=stop,
-        take_profit=entry + config.tp_atr * atr,
+        stop_loss=levels.stop_loss,
+        take_profit=levels.take_profit,
         fees=entry * qty * config.fee_pct,
+        side=direction,
     )
 
 
 def _check_exit(trade: BacktestTrade, bar: BacktestBar) -> tuple[Decimal | None, str | None]:
     # La vela de entrada cuenta entera (se entró en su apertura); en las
     # siguientes, un hueco de apertura más allá del nivel sale en la apertura.
-    if bar.low <= trade.stop_loss:
-        # Hueco: si abrió por debajo del SL, se sale en la apertura
-        price = bar.open if bar.open < trade.stop_loss and bar.ts != trade.entry_ts else trade.stop_loss
+    gap_allowed = bar.ts != trade.entry_ts
+    if trade.is_long:
+        if bar.low <= trade.stop_loss:
+            price = bar.open if gap_allowed and bar.open < trade.stop_loss else trade.stop_loss
+            return price, "stop_loss"
+        if bar.high >= trade.take_profit:
+            price = bar.open if gap_allowed and bar.open > trade.take_profit else trade.take_profit
+            return price, "take_profit"
+        return None, None
+    # Corto: el SL está arriba y el TP abajo
+    if bar.high >= trade.stop_loss:
+        price = bar.open if gap_allowed and bar.open > trade.stop_loss else trade.stop_loss
         return price, "stop_loss"
-    if bar.high >= trade.take_profit:
-        price = bar.open if bar.open > trade.take_profit and bar.ts != trade.entry_ts else trade.take_profit
+    if bar.low <= trade.take_profit:
+        price = bar.open if gap_allowed and bar.open < trade.take_profit else trade.take_profit
         return price, "take_profit"
     return None, None
 

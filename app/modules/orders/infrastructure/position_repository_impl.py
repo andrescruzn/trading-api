@@ -85,7 +85,8 @@ class SqlAlchemyPositionRepository(SqlAlchemyRepository, PositionRepository):
         models = (
             self._session.query(PositionModel)
             .filter(
-                PositionModel.qty > 0,
+                # Largos (qty > 0) y cortos de perpetuos (qty < 0)
+                PositionModel.qty != 0,
                 or_(PositionModel.stop_loss.isnot(None), PositionModel.take_profit.isnot(None)),
             )
             .all()

@@ -56,6 +56,13 @@ class UpdateStrategyService:
         if not strategy.is_coherent():
             return ServiceResult.fail(code="STRATEGY_INCOHERENT_REGIME", http_status=422)
 
+        # Dirección coherente con el régimen y niveles válidos
+        if not strategy.is_valid_direction():
+            return ServiceResult.fail(code="STRATEGY_INVALID_DIRECTION", http_status=422)
+
+        if not strategy.has_valid_levels():
+            return ServiceResult.fail(code="STRATEGY_INVALID_LEVELS", http_status=422)
+
         updated = self._repo.update(strategy)
         self._repo.commit()
         return ServiceResult.ok(data=updated)

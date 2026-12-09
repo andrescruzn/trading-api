@@ -189,8 +189,8 @@ const columns: DataTableColumn<TrendExplorerRow>[] = [
 		header: <span className="sr-only">Acciones</span>,
 		className: 'text-right',
 		cell: (row) =>
-			// La app no abre cortos: un mercado bajista solo se observa.
-			row.direction === 'down' ? (
+			// Un bajista se opera en corto, y eso solo en perpetuos: en spot se observa.
+			row.direction === 'down' && !row.is_perpetual ? (
 				<span className="text-xs text-muted-foreground">Solo observación</span>
 			) : (
 				<Button
@@ -272,11 +272,12 @@ export function ExplorerPage() {
 						<strong>Fuerza</strong> (0–100) combina el ADX, que mide qué tan
 						fuerte es la tendencia, con la eficiencia, que mide qué tan limpio
 						es el movimiento: 100 % sería una línea recta. Una tendencia sin
-						fuerza (ADX menor que 20) cuenta como lateral. Los mercados bajistas
-						quedan al final porque la app solo abre compras. Los perpetuos
-						siguen el precio del oro, el petróleo o una acción; un agente real
-						los opera en Futuros de Binance, solo comprando y sin
-						apalancamiento.
+						fuerza (ADX menor que 20) cuenta como lateral. En spot solo se
+						compra, así que los bajistas de spot quedan al final; en un perpetuo
+						una tendencia bajista fuerte se opera en corto y sube en la lista.
+						Los perpetuos siguen el precio de una cripto, el oro, el petróleo o
+						una acción; un agente real los opera en Futuros de Binance, sin
+						apalancamiento (1x).
 					</p>
 					<p>
 						<strong>Precio</strong>, <strong>24 h</strong> y{' '}

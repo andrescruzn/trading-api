@@ -53,11 +53,13 @@ def _report_to_dict(r: BacktestReport) -> dict[str, Any]:
     return {
         "strategy_name":      r.strategy_name,
         "regime_required":    r.regime_required,
+        "direction":          r.direction,
         "from_ts":            _iso(r.first_ts),
         "to_ts":              _iso(r.last_ts),
         "bars":               res.bars,
         "signals":            res.signals,
         "skipped_in_position": res.skipped_in_position,
+        "skipped_levels":     res.skipped_levels,
         "initial_capital":    _num(initial),
         "final_capital":      _num(res.final_capital),
         "return_pct":         _num((res.final_capital - initial) / initial) if initial else None,
@@ -66,6 +68,8 @@ def _report_to_dict(r: BacktestReport) -> dict[str, Any]:
         "fee_pct":            _num(r.config.fee_pct),
         "sl_atr":             _num(r.config.sl_atr),
         "tp_atr":             _num(r.config.tp_atr),
+        "tp_target":          r.config.tp_target or "atr",
+        "min_rr":             _num(r.config.min_rr),
         "trades":             p.trades,
         "wins":               p.wins,
         "losses":             p.losses,
@@ -78,6 +82,7 @@ def _report_to_dict(r: BacktestReport) -> dict[str, Any]:
         "equity_curve":       [{"ts": _iso(ts), "capital": _num(v)} for ts, v in res.equity_curve],
         "closed_trades": [
             {
+                "side":        t.side,
                 "entry_ts":    _iso(t.entry_ts),
                 "exit_ts":     _iso(t.exit_ts),
                 "entry_price": _num(t.entry_price),

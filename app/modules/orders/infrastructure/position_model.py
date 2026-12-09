@@ -6,7 +6,9 @@
 # Modelo SQLAlchemy para la tabla `positions`.
 # Representa la posición abierta actual de un bot en un símbolo.
 # Tiene una restricción UNIQUE (bot_id, symbol_id) — un bot solo
-# puede tener una posición activa por símbolo a la vez.
+# puede tener una posición activa por símbolo a la vez (neta, como el
+# modo one-way de Binance). `qty` lleva signo: < 0 = corto en un perpetuo
+# (sin CHECK de qty desde la migración m08 posiciones con signo).
 #
 # NOTA: el índice de `symbol_id` lo crea MySQL solo, con el nombre de su
 # FK (`fk_positions_symbol`): no se declara.
@@ -35,7 +37,6 @@ class PositionModel(Base):
         UniqueConstraint("bot_id", "symbol_id", name="uq_positions_bot_symbol"),
         Index("idx_positions_bot", "bot_id"),
         CheckConstraint("`avg_price` >= 0", name="chk_positions_prices"),
-        CheckConstraint("`qty` >= 0", name="chk_positions_qty"),
         MYSQL_TABLE_OPTIONS,
     )
 
@@ -57,6 +58,7 @@ class PositionModel(Base):
         NUMERIC(30, 12),
         nullable=False,
         server_default=text("'0.000000000000'"),
+        comment="Con signo: > 0 largo, < 0 corto (perpetuos), 0 flat",
     )
     avg_price = Column(
         NUMERIC(30, 12),

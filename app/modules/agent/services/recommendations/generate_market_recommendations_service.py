@@ -9,14 +9,15 @@
 #   estrategias disponibles (M5). Guarda el resultado con su historial.
 #
 # FLUJO:
-#   1. Candidatos (Python): mercados del explorador con datos y que NO son
-#      bajistas (la app solo abre compras). Máximo _MAX_CANDIDATES.
-#   2. Estrategias (Python): la versión más alta de cada nombre, coherente
-#      y que no sea bajista (trend_down).
+#   1. Candidatos (Python): mercados del explorador con datos; los
+#      bajistas solo si son perpetuos (ahí se vende en corto; en spot no).
+#      Máximo _MAX_CANDIDATES.
+#   2. Estrategias (Python): la versión más alta de cada nombre, válida y
+#      coherente (también las de corto, trend_down).
 #   3. IA: recibe candidatos + estrategias + reglas y devuelve JSON.
 #   4. Filtro determinista (Python): se descarta toda recomendación cuyo
-#      símbolo no sea candidato, cuya estrategia no exista o cuyo régimen
-#      no encaje con la tendencia del mercado. La IA solo elige dentro de
+#      símbolo no sea candidato, cuya estrategia no exista, cuyo régimen
+#      no encaje con la tendencia del mercado o que sea un corto en spot. La IA solo elige dentro de
 #      lo que el sistema ya considera válido.
 #
 # NOTAS:
@@ -57,18 +58,18 @@ _MAX_SUMMARY = 1000
 
 # Tendencia del explorador → régimen de estrategia que la puede operar.
 # None en la estrategia = opera en cualquier régimen.
-_REGIME_FOR_DIRECTION = {"up": "trend_up", "sideways": "sideways"}
+_REGIME_FOR_DIRECTION = {"up": "trend_up", "sideways": "sideways", "down": "trend_down"}
 
 _SYSTEM_PROMPT = f"""You are a senior trading analyst helping a team decide on which markets to create automated trading agents.
 
 You receive:
-- CANDIDATES: markets ranked by daily trend strength, with 24h live stats. Only long (buy) trades are allowed, so bearish markets were already removed.
-- STRATEGIES: the strategies an agent can run. Each one declares the market regime it trades (trend_up or sideways) and its timeframe.
-- RULES the agents always enforce: max 1% of capital at risk per trade, minimum 2:1 reward/risk, long only, perpetual futures without leverage.
+- CANDIDATES: markets ranked by daily trend strength, with 24h live stats. Bearish markets appear only when they are perpetual futures (is_perpetual = true), where short selling is allowed.
+- STRATEGIES: the strategies an agent can run. Each one declares the market regime it trades (trend_up, trend_down or sideways), its direction (long or short) and its timeframe.
+- RULES the agents always enforce: max 1% of capital at risk per trade, minimum 2:1 reward/risk, no leverage (1x). Short strategies only run on perpetual futures; spot markets are long only.
 
 Your job:
 1. Pick between {_MIN_ITEMS} and {_MAX_ITEMS} candidates where creating an agent makes the most sense now.
-2. For each pick, choose ONE strategy whose regime matches the market direction: direction "up" → a trend_up strategy; direction "sideways" → a sideways strategy. Strategies with regime "any" fit both.
+2. For each pick, choose ONE strategy whose regime matches the market direction: direction "up" → a trend_up strategy; direction "down" → a trend_down (short) strategy, only on perpetual candidates; direction "sideways" → a sideways strategy. Strategies with regime "any" fit up and sideways.
 3. Prefer strong, clean trends (high strength, ADX and efficiency), enough 24h liquidity (volume) and moderate volatility (ATR%). Avoid overextended moves after a large 24h spike.
 4. Diversify across asset classes when the data allows it. Never recommend the same symbol twice.
 5. Be cautious and factual: no guarantees, no hype.
@@ -96,7 +97,7 @@ class GenerateMarketRecommendationsService:
     Recomendaciones de la IA sobre dónde crear agentes.
 
     Reglas:
-    - Solo mercados alcistas o laterales (la app no abre cortos).
+    - Mercados alcistas o laterales; los bajistas solo en perpetuos (corto).
     - La estrategia sugerida debe existir y su régimen encajar con la
       tendencia del mercado; si no, la recomendación se descarta.
     - Si ninguna recomendación sobrevive al filtro, no se guarda nada.
@@ -125,7 +126,10 @@ class GenerateMarketRecommendationsService:
 
         candidates = [
             row for row in explorer.data
-            if row.metrics is not None and row.metrics.direction in _REGIME_FOR_DIRECTION
+            if row.metrics is not None
+            and row.metrics.direction in _REGIME_FOR_DIRECTION
+            # Un bajista solo se opera en corto, y eso solo en perpetuos
+            and (row.metrics.direction != "down" or row.is_perpetual)
         ][:_MAX_CANDIDATES]
         if not candidates:
             return ServiceResult.fail(code="RECOMMENDATION_NO_CANDIDATES", http_status=422)
@@ -215,7 +219,7 @@ def _version_key(version: str) -> tuple:
 
 
 def _eligible_strategies(strategies: list[Strategy]) -> list[Strategy]:
-    """La versión más alta de cada nombre, válida, coherente y sin régimen bajista."""
+    """La versión más alta de cada nombre, válida y coherente (incluye cortos)."""
     latest: dict[str, Strategy] = {}
     for strategy in strategies:
         current = latest.get(strategy.name)
@@ -223,13 +227,19 @@ def _eligible_strategies(strategies: list[Strategy]) -> list[Strategy]:
             latest[strategy.name] = strategy
     return [
         s for s in latest.values()
-        if s.is_valid_type() and s.is_coherent() and s.regime_required != "trend_down"
+        if s.is_valid_type() and s.is_coherent() and s.is_valid_direction()
     ]
 
 
-def _fits(strategy: Strategy, direction: str) -> bool:
+def _fits(strategy: Strategy, direction: str, is_perpetual: bool) -> bool:
+    """Régimen que encaja con la tendencia; un corto solo en perpetuos."""
+    if strategy.is_short and not is_perpetual:
+        return False
     regime = strategy.regime_required
-    return regime is None or regime == _REGIME_FOR_DIRECTION.get(direction)
+    if regime is None:
+        # Sin régimen: sirve en alcista y lateral, no para comprar en bajista
+        return direction != "down" or strategy.is_short
+    return regime == _REGIME_FOR_DIRECTION.get(direction)
 
 
 def _round(value: float | None, digits: int = 4) -> float | None:
@@ -263,6 +273,7 @@ def _strategy_to_dict(strategy: Strategy) -> dict[str, Any]:
         "version": strategy.version,
         "type": strategy.strategy_type,
         "regime": strategy.regime_required,
+        "direction": strategy.direction,
         "timeframe": strategy.timeframe_code,
     }
 
@@ -352,7 +363,7 @@ def _validate_items(
         strategy = by_strategy.get(_to_int(raw.get("strategy_id")))
         if row is None or strategy is None or row.symbol.id in seen:
             continue
-        if not _fits(strategy, row.metrics.direction):
+        if not _fits(strategy, row.metrics.direction, row.is_perpetual):
             continue
         reasoning = _clean_text(raw.get("reasoning"))
         if not reasoning:

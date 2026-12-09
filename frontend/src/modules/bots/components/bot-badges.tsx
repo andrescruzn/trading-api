@@ -10,9 +10,9 @@ import {
 	BOT_STATUS_LABELS,
 	BOT_STATUS_VARIANTS,
 	EXECUTION_MODE_LABELS,
-	SIGNAL_ACTION_LABELS,
 	SIGNAL_DECISION_LABELS,
 	SIGNAL_DECISION_VARIANTS,
+	signalActionLabel,
 } from '@/modules/bots/lib/bots-labels';
 import { Badge } from '@/modules/ui/components/badge';
 
@@ -68,8 +68,20 @@ export function SignalDecisionBadge({
 	);
 }
 
-export function SignalActionBadge({ action }: { action: SignalAction }) {
-	const label = SIGNAL_ACTION_LABELS[action] ?? action;
+export function SignalActionBadge({
+	action,
+	entryPrice,
+	stopLoss,
+}: {
+	action: SignalAction;
+	entryPrice?: number | null;
+	stopLoss?: number | null;
+}) {
+	const label = signalActionLabel({
+		action,
+		entry_price: entryPrice,
+		stop_loss: stopLoss,
+	});
 	if (action === 'buy') {
 		return (
 			<Badge variant="outline" className="border-chart-1/40 text-chart-1">

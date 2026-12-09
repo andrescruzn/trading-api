@@ -142,7 +142,7 @@ export function MoneyStep({
 						Sus órdenes se envían a Binance. Si quieres probar la estrategia
 						primero, crea un agente sandbox o uno demo.
 						{perpetual &&
-							' Este símbolo es un perpetuo: opera en la billetera de Futuros de Binance, sin apalancamiento (1x) y solo comprando. Pasa USDT de Spot a Futuros antes de iniciarlo.'}
+							' Este símbolo es un perpetuo: opera en la billetera de Futuros de Binance, sin apalancamiento (1x), en compra o en venta en corto según la estrategia. Pasa USDT de Spot a Futuros antes de iniciarlo.'}
 					</AlertDescription>
 				</Alert>
 			</div>

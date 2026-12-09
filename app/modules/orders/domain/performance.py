@@ -9,9 +9,12 @@
 #
 # CÓMO SE CUENTA UNA OPERACIÓN:
 # - Se reproducen los fills en orden cronológico con la misma regla de la
-#   posición (precio promedio ponderado al comprar, P&L al vender).
-# - Una operación abre cuando la posición pasa de 0 a > 0 y cierra cuando
-#   vuelve a 0. Compras intermedias suman a la misma operación.
+#   posición, con cantidad CON SIGNO (negativa = corto en perpetuos):
+#   precio promedio ponderado al aumentar, P&L al reducir.
+# - Una operación abre cuando la posición sale de 0 (compra → largo,
+#   venta → corto) y cierra cuando vuelve a 0. Lo que aumenta la posición
+#   suma a la misma operación. Si un fill la cruza de lado, cierra la
+#   operación y abre otra con el resto.
 # - El P&L es por precio (como `Position`): las comisiones se informan
 #   aparte porque pueden venir en el activo base o en la cotización.
 # ======================================================================
@@ -40,9 +43,10 @@ class ClosedTrade:
     """Operación completa: de posición en 0 a posición en 0."""
     opened_at: datetime | None
     closed_at: datetime | None
-    qty: Decimal          # cantidad máxima que llegó a tener
-    cost: Decimal         # total invertido en las compras
+    qty: Decimal          # cantidad máxima que llegó a tener (sin signo)
+    cost: Decimal         # monto de lo que abrió o aumentó la posición
     pnl: Decimal
+    side: str = "long"    # long | short
 
     @property
     def return_pct(self) -> Decimal | None:
@@ -58,7 +62,7 @@ class Performance:
     gross_loss: Decimal = _ZERO   # positivo: suma de las pérdidas
     total_fees: Decimal = _ZERO
     max_drawdown: Decimal = _ZERO  # positivo: mayor caída del P&L acumulado
-    open_qty: Decimal = _ZERO
+    open_qty: Decimal = _ZERO        # con signo: negativa = corto abierto
     open_avg_price: Decimal = _ZERO
     # Ventas parciales de la operación aún abierta (no cuentan como cerrada)
     open_realized_pnl: Decimal = _ZERO
@@ -113,48 +117,56 @@ def compute_performance(fills: list[TradeFill]) -> Performance:
     perf = Performance()
     ordered = sorted(fills, key=lambda f: (f.ts is None, f.ts))
 
-    qty = _ZERO
+    qty = _ZERO        # con signo
     avg = _ZERO
     trade: ClosedTrade | None = None
     cumulative = _ZERO
     peak = _ZERO
 
-    for fill in ordered:
-        perf.total_fees += fill.fee or _ZERO
-
-        if fill.side == "buy":
-            if trade is None:
-                trade = ClosedTrade(fill.ts, None, _ZERO, _ZERO, _ZERO)
-            avg = (qty * avg + fill.qty * fill.price) / (qty + fill.qty)
-            qty += fill.qty
-            trade.qty = max(trade.qty, qty)
-            trade.cost += fill.qty * fill.price
-            continue
-
-        # Venta: en spot solo cierra lo que había
-        sold = min(fill.qty, qty)
-        if trade is None or sold <= _ZERO:
-            continue
-        trade.pnl += (fill.price - avg) * sold
-        qty -= sold
-        if qty > _ZERO:
-            continue
-
-        # Posición en 0: la operación terminó
-        trade.closed_at = fill.ts
+    def close_trade(ts: datetime | None) -> None:
+        nonlocal trade, cumulative, peak
+        assert trade is not None
+        trade.closed_at = ts
         perf.closed_trades.append(trade)
         perf.realized_pnl += trade.pnl
         if trade.pnl > _ZERO:
             perf.gross_profit += trade.pnl
         elif trade.pnl < _ZERO:
             perf.gross_loss += -trade.pnl
-
         cumulative += trade.pnl
         peak = max(peak, cumulative)
         perf.max_drawdown = max(perf.max_drawdown, peak - cumulative)
-        perf.equity_curve.append((fill.ts, cumulative))
+        perf.equity_curve.append((ts, cumulative))
+        trade = None
 
-        trade, qty, avg = None, _ZERO, _ZERO
+    for fill in ordered:
+        perf.total_fees += fill.fee or _ZERO
+        direction = Decimal("1") if fill.side == "buy" else Decimal("-1")
+        remaining = fill.qty
+
+        # Reduce la posición abierta del lado contrario
+        if qty != _ZERO and (qty > _ZERO) != (direction > _ZERO) and trade is not None:
+            closed = min(remaining, abs(qty))
+            position_sign = Decimal("1") if qty > _ZERO else Decimal("-1")
+            trade.pnl += (fill.price - avg) * closed * position_sign
+            qty += direction * closed
+            remaining -= closed
+            if qty == _ZERO:
+                close_trade(fill.ts)
+                avg = _ZERO
+
+        if remaining <= _ZERO:
+            continue
+
+        # Abre o aumenta (el resto de un fill que cruzó de lado abre otra)
+        if trade is None:
+            side = "long" if direction > _ZERO else "short"
+            trade = ClosedTrade(fill.ts, None, _ZERO, _ZERO, _ZERO, side=side)
+        size = abs(qty)
+        avg = (size * avg + remaining * fill.price) / (size + remaining)
+        qty += direction * remaining
+        trade.qty = max(trade.qty, abs(qty))
+        trade.cost += remaining * fill.price
 
     perf.open_qty = qty
     perf.open_avg_price = avg

@@ -8,14 +8,15 @@
 #   el take profit guardados al ejecutar la señal (lo llama el scheduler).
 #
 # REGLAS:
-# - Solo largos (spot). Si la vela toca SL y TP, gana el SL (peor caso).
+# - Largos y cortos (perpetuos): el cierre es del lado contrario a la
+#   posición y por su tamaño. Si la vela toca SL y TP, gana el SL (peor caso).
 # - Actúa aunque el agente esté pausado o detenido: proteger el capital
 #   no depende de que el agente siga buscando entradas. El kill switch
 #   global (TRADING_ENABLED) sí lo detiene.
 # - Se mira la vela más reciente (también la que está en formación): su
 #   high/low ya refleja si el precio cruzó el nivel.
 # - Con stop loss NATIVO (live) el SL lo dispara el exchange: aquí solo se
-#   vigila el take profit; la venta cancela antes el SL nativo
+#   vigila el take profit; el cierre cancela antes el SL nativo
 #   (CreateOrderService) y, si no se puede, no vende (evita doble venta).
 #
 # LIMITACIÓN:
@@ -91,9 +92,9 @@ class ProtectPositionsService:
 
             result = self._create_order.create(
                 bot_id=bot.id,
-                side="sell",
+                side=position.closing_side() or "sell",
                 order_type="market",
-                qty=position.qty,
+                qty=position.size,
                 owner_id=None,
                 require_running=False,
                 reason=hit,

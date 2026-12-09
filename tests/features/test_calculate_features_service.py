@@ -14,7 +14,7 @@ import pytest
 from app.modules.features.domain.feature_set_entity import FeatureSet
 from app.modules.features.domain.indicator_engine import (
     MIN_CANDLES as _MIN_CANDLES,
-    _detect_regime,
+    _detect_regimes,
     _safe_float,
 )
 from app.modules.features.services.calculations.calculate_features_service import (
@@ -44,7 +44,7 @@ def _make_feature_set(id: int = 1) -> FeatureSet:
 def _make_candles(n: int = _MIN_CANDLES) -> list[Candle]:
     """
     Genera `n` velas simulando una tendencia alcista suave.
-    Los precios crecen levemente para que _detect_regime tenga swings reales.
+    Los precios crecen levemente para que el régimen tenga una tendencia real.
     """
     base_ts = datetime(2025, 1, 1, tzinfo=timezone.utc)
     candles = []
@@ -278,14 +278,12 @@ class TestSafeFloat:
         assert result == round(1.123456789012, 8)
 
 
-class TestDetectRegime:
+class TestDetectRegimes:
 
-    def _make_df(self, n: int = 30, trend: str = "up") -> pd.DataFrame:
+    def _make_df(self, n: int = 300, trend: str = "up") -> pd.DataFrame:
         """
-        Genera un DataFrame con n velas.
-        trend='up'   → precios crecientes (HH + HL)
-        trend='down' → precios decrecientes (LH + LL)
-        trend='flat' → precios laterales
+        DataFrame con n velas y las EMAs que usa el régimen.
+        trend='up' → precios crecientes · 'down' → decrecientes · 'flat' → oscilan.
         """
         base = datetime(2025, 1, 1, tzinfo=timezone.utc)
         rows = []
@@ -294,59 +292,47 @@ class TestDetectRegime:
             if trend == "up":
                 price += 0.5
             elif trend == "down":
-                price -= 0.5
+                price -= 0.2
+            else:
+                price = 100.0 + (2.0 if i % 6 < 3 else -2.0)
             rows.append({
                 "ts": base + timedelta(hours=i),
-                "open":   price,
-                "high":   price * 1.01,
-                "low":    price * 0.99,
-                "close":  price,
+                "open": price,
+                "high": price * 1.01,
+                "low": price * 0.99,
+                "close": price,
                 "volume": 1000.0,
             })
         df = pd.DataFrame(rows)
         df.set_index("ts", inplace=True)
+        df["EMA_50"] = df["close"].ewm(span=50, adjust=False).mean()
+        ema200 = df["close"].ewm(span=200, adjust=False).mean()
+        # Igual que pandas-ta: sin valor hasta tener 200 velas
+        df["EMA_200"] = ema200.where(pd.Series(range(n), index=df.index) >= 199)
+        df["ATRr_14"] = (df["high"] - df["low"]).rolling(14).mean()
         return df
 
-    def test_returns_sideways_for_early_rows(self):
-        df = self._make_df(n=30)
-        ts = df.index[5]  # idx < 20 → sideways siempre
+    def test_early_rows_are_sideways(self):
+        regimes = _detect_regimes(self._make_df(trend="up"))
 
-        result = _detect_regime(df, df.index.get_loc(ts))
+        assert set(regimes[:199]) == {"sideways"}
 
-        assert result == "sideways"
+    def test_ascending_prices_are_trend_up(self):
+        regimes = _detect_regimes(self._make_df(trend="up"))
 
-    def test_returns_trend_up_for_ascending_prices(self):
-        # Precios fuertemente crecientes → swing highs y swing lows ascendentes
-        df = self._make_df(n=60, trend="up")
-        ts = df.index[-1]
+        assert regimes[-1] == "trend_up"
 
-        result = _detect_regime(df, df.index.get_loc(ts))
+    def test_descending_prices_are_trend_down(self):
+        regimes = _detect_regimes(self._make_df(trend="down"))
 
-        # Con precios crecientes monotónicamente puede haber pocos swings locales,
-        # aceptamos sideways o trend_up como válido
-        assert result in ("trend_up", "sideways")
+        assert regimes[-1] == "trend_down"
 
-    def test_returns_trend_down_for_descending_prices(self):
-        df = self._make_df(n=60, trend="down")
-        ts = df.index[-1]
+    def test_flat_prices_are_sideways(self):
+        regimes = _detect_regimes(self._make_df(trend="flat"))
 
-        result = _detect_regime(df, df.index.get_loc(ts))
+        assert regimes[-1] == "sideways"
 
-        assert result in ("trend_down", "sideways")
+    def test_empty_dataframe_returns_empty_list(self):
+        df = pd.DataFrame(columns=["open", "high", "low", "close", "volume", "EMA_50", "EMA_200", "ATRr_14"])
 
-    def test_returns_sideways_on_exception(self):
-        # DataFrame vacío provoca excepción interna → debe retornar sideways
-        df = pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
-        df.index.name = "ts"
-
-        result = _detect_regime(df, 999)
-
-        assert result == "sideways"
-
-    def test_regime_is_string_value(self):
-        df = self._make_df(n=30, trend="up")
-        ts = df.index[25]
-
-        result = _detect_regime(df, df.index.get_loc(ts))
-
-        assert result in ("trend_up", "trend_down", "sideways")
+        assert _detect_regimes(df) == []

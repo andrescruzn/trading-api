@@ -10,7 +10,10 @@
 #   guardarla (la retención del scheduler solo deja unas 500 velas).
 #
 # Indicadores (pandas-ta): RSI(14), EMA(20/50/200), MACD(12,26,9),
-# ATR(14), Bollinger(20,2), volumen relativo y régimen HH/HL.
+# ATR(14), Bollinger(20,2), volumen relativo y régimen. Derivados
+# relativos (comparables entre activos con precios muy distintos):
+# `atr_pct` (ATR en % del cierre) y `dist_ema20_atr` (distancia del
+# cierre a la EMA20 medida en ATRs, con signo).
 # ======================================================================
 
 from __future__ import annotations
@@ -37,6 +40,8 @@ _OUTPUT_COLUMNS: dict[str, str] = {
     "macd_signal": "MACDs_12_26_9",
     "macd_hist": "MACDh_12_26_9",
     "atr_14": "ATRr_14",
+    "atr_pct": "atr_pct",
+    "dist_ema20_atr": "dist_ema20_atr",
     "bb_upper": "BBU_20_2.0_2.0",
     "bb_mid": "BBM_20_2.0_2.0",
     "bb_lower": "BBL_20_2.0_2.0",
@@ -50,6 +55,15 @@ _REQUIRED_BY_GROUP: dict[str, tuple[str, ...]] = {
     "ema": ("EMA_20", "EMA_50", "EMA_200"),
     "atr": ("ATRr_14",),
 }
+
+# Régimen: pendiente de la EMA50 en N velas, ventana de estructura y
+# velas a cada lado para confirmar un pivote (máximo/mínimo de swing)
+_REGIME_SLOPE_BARS = 10
+# La EMA50 debe moverse al menos esto (en ATRs) en esas velas: sin este
+# mínimo, la deriva de un mercado plano contaba como tendencia
+_REGIME_MIN_SLOPE_ATR = 0.5
+_REGIME_WINDOW = 50
+_PIVOT_SIDE = 2
 
 
 class OhlcvBar(Protocol):
@@ -91,7 +105,12 @@ def compute_feature_rows(
     # Volumen relativo: vol / media_móvil_vol_20
     df["vol_rel"] = df["volume"] / df["volume"].rolling(20).mean()
 
-    df["regime"] = [_detect_regime(df, i) for i in range(len(df))]
+    # Derivados relativos: ATR en % del precio y distancia a la EMA20 en ATRs
+    atr = df["ATRr_14"].where(df["ATRr_14"] > 0)
+    df["atr_pct"] = atr / df["close"] * 100
+    df["dist_ema20_atr"] = (df["close"] - df["EMA_20"]) / atr
+
+    df["regime"] = _detect_regimes(df)
 
     required_cols = [col for group in groups for col in _REQUIRED_BY_GROUP.get(group, ())]
     df_valid = df.dropna(subset=required_cols) if required_cols else df
@@ -113,43 +132,73 @@ def _safe_float(value) -> float | None:
         return None
 
 
-def _detect_regime(df: pd.DataFrame, idx: int) -> str:
+def _detect_regimes(df: pd.DataFrame) -> list[str]:
     """
-    Régimen con lógica HH/HL sobre las 20 velas ANTERIORES (sin mirar la
-    actual, para no usar información del futuro en el backtest):
-    - trend_up:   los 2 últimos máximos y mínimos de swing suben
-    - trend_down: los 2 últimos máximos y mínimos de swing bajan
-    - sideways:   cualquier otro caso
+    Régimen de cada vela con datos hasta esa vela (incluida): la decisión se
+    toma al CIERRE y la entrada es en la vela siguiente, así que no mira el
+    futuro.
+
+    - trend_up:   EMA50 subiendo al menos 0,5 ATR en las últimas 10 velas,
+                  cierre sobre la EMA200 y la estructura de swings no es
+                  bajista (LH + LL).
+    - trend_down: el espejo.
+    - sideways:   cualquier otro caso (o sin EMA200 todavía).
+
+    Antes se usaban solo los 2 últimos pivotes de 3 velas en 20 velas: daba
+    `trend_up` con las EMAs en orden bajista. La pendiente y la EMA200 fijan
+    la dirección; la estructura solo veta cuando la contradice.
     """
+    highs = df["high"].to_numpy()
+    lows = df["low"].to_numpy()
+    closes = df["close"].to_numpy()
+    ema50 = df["EMA_50"].to_numpy()
+    ema200 = df["EMA_200"].to_numpy()
+    atrs = df["ATRr_14"].to_numpy()
+
+    # Pivote en j: extremo estricto frente a _PIVOT_SIDE velas a cada lado.
+    # Se confirma _PIVOT_SIDE velas después (solo se usa desde ese momento).
+    pivot_high = [False] * len(df)
+    pivot_low = [False] * len(df)
+    for j in range(_PIVOT_SIDE, len(df) - _PIVOT_SIDE):
+        neighbors = [k for k in range(j - _PIVOT_SIDE, j + _PIVOT_SIDE + 1) if k != j]
+        pivot_high[j] = all(highs[j] > highs[k] for k in neighbors)
+        pivot_low[j] = all(lows[j] < lows[k] for k in neighbors)
+
+    regimes: list[str] = []
+    for i in range(len(df)):
+        regimes.append(
+            _regime_at(i, highs, lows, closes, ema50, ema200, atrs, pivot_high, pivot_low)
+        )
+    return regimes
+
+
+def _regime_at(i, highs, lows, closes, ema50, ema200, atrs, pivot_high, pivot_low) -> str:
     try:
-        if idx < 20:
+        if i < _REGIME_SLOPE_BARS:
             return "sideways"
+        e50_now, e50_before, e200, atr = (
+            ema50[i], ema50[i - _REGIME_SLOPE_BARS], ema200[i], atrs[i]
+        )
+        if any(math.isnan(v) for v in (e50_now, e50_before, e200, atr)) or atr <= 0:
+            return "sideways"
+        slope = (e50_now - e50_before) / atr
 
-        window = df.iloc[idx - 20: idx]
-        highs = window["high"].values
-        lows = window["low"].values
+        # Pivotes ya confirmados dentro de la ventana
+        last_confirmed = i - _PIVOT_SIDE
+        first = max(0, i - _REGIME_WINDOW)
+        swing_highs = [highs[j] for j in range(first, last_confirmed + 1) if pivot_high[j]]
+        swing_lows = [lows[j] for j in range(first, last_confirmed + 1) if pivot_low[j]]
 
-        # Swing highs y swing lows locales (ventana de 3)
-        swing_highs = [
-            highs[i] for i in range(1, len(highs) - 1)
-            if highs[i] > highs[i - 1] and highs[i] > highs[i + 1]
-        ]
-        swing_lows = [
-            lows[i] for i in range(1, len(lows) - 1)
-            if lows[i] < lows[i - 1] and lows[i] < lows[i + 1]
-        ]
-
+        bullish = bearish = False
         if len(swing_highs) >= 2 and len(swing_lows) >= 2:
-            hh = swing_highs[-1] > swing_highs[-2]
-            hl = swing_lows[-1] > swing_lows[-2]
-            lh = swing_highs[-1] < swing_highs[-2]
-            ll = swing_lows[-1] < swing_lows[-2]
+            hh, hl = swing_highs[-1] > swing_highs[-2], swing_lows[-1] > swing_lows[-2]
+            lh, ll = swing_highs[-1] < swing_highs[-2], swing_lows[-1] < swing_lows[-2]
+            bullish, bearish = hh and hl, lh and ll
 
-            if hh and hl:
-                return "trend_up"
-            if lh and ll:
-                return "trend_down"
-
+        if slope >= _REGIME_MIN_SLOPE_ATR and closes[i] > e200 and not bearish:
+            return "trend_up"
+        if slope <= -_REGIME_MIN_SLOPE_ATR and closes[i] < e200 and not bullish:
+            return "trend_down"
         return "sideways"
     except Exception:
         return "sideways"

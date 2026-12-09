@@ -363,11 +363,8 @@ class Settings:
         agent_prompt_raw = os.getenv("AGENT_MASTER_PROMPT", "").strip()
         self.AGENT_MASTER_PROMPT: str = agent_prompt_raw or ""
 
-        # AGENT_MAX_ENTRY_ATR_DISTANCE: el entry que propone el LLM no puede
-        #   alejarse del último cierre más de N × ATR (evita precios inventados).
         # AGENT_ANALYSES_PER_MINUTE: análisis por usuario y minuto (cada uno
         #   cuesta una llamada al LLM).
-        self.AGENT_MAX_ENTRY_ATR_DISTANCE: float = _env_float("AGENT_MAX_ENTRY_ATR_DISTANCE", 1.0)
         self.AGENT_ANALYSES_PER_MINUTE: int = _env_int("AGENT_ANALYSES_PER_MINUTE", 6)
 
         # --------------------------------------------------------------

@@ -1,6 +1,10 @@
 import { REGIME_OPTIONS, type Regime } from '@/modules/features/lib/regime';
 import type { SelectOption } from '@/modules/shared/components/option-select';
-import type { StrategyType } from '@/modules/strategies/api/strategies.api';
+import type {
+	StrategyDirection,
+	StrategyParameters,
+	StrategyType,
+} from '@/modules/strategies/api/strategies.api';
 
 const STRATEGY_TYPE_LABELS: Record<StrategyType, string> = {
 	trend_following: 'Seguimiento de tendencia',
@@ -82,6 +86,20 @@ function percentToFraction(percent: number): number {
 /** Regla del 1 %: nunca arriesgar más del 1 % del capital por operación. */
 const MAX_RISK_PERCENT = 1;
 
+const STRATEGY_DIRECTION_LABELS: Record<StrategyDirection, string> = {
+	long: 'Compra',
+	short: 'Venta en corto',
+};
+
+/** Dirección de la estrategia; sin declarar, corto si opera en tendencia bajista (igual que el backend). */
+function strategyDirection(
+	parameters: StrategyParameters | undefined,
+): StrategyDirection {
+	const declared = parameters?.direction;
+	if (declared === 'long' || declared === 'short') return declared;
+	return parameters?.regime_required === 'trend_down' ? 'short' : 'long';
+}
+
 export {
 	ALLOWED_REGIMES,
 	ANY_REGIME,
@@ -92,7 +110,9 @@ export {
 	percentToFraction,
 	REGIME_REQUIRED_OPTIONS,
 	regimeCoherenceHint,
+	STRATEGY_DIRECTION_LABELS,
 	STRATEGY_TYPE_LABELS,
 	STRATEGY_TYPE_OPTIONS,
+	strategyDirection,
 	strategyTypeLabel,
 };

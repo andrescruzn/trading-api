@@ -52,6 +52,8 @@ def _position_to_dict(p: Position) -> dict[str, Any]:
         "avg_price":     _decimal_or_none(p.avg_price),
         "realized_pnl":  _decimal_or_none(p.realized_pnl),
         "is_flat":       p.is_flat(),
+        # qty lleva signo (< 0 = corto en perpetuos); direction lo dice explícito
+        "direction":     p.direction,
         "stop_loss":     _decimal_or_none(p.stop_loss),
         "take_profit":   _decimal_or_none(p.take_profit),
         "signal_id":     p.signal_id,

@@ -32,7 +32,11 @@ function LastSignal({ botId }: { botId: number }) {
 	}
 	return (
 		<span className="flex flex-wrap items-center gap-2">
-			<SignalActionBadge action={last.action} />
+			<SignalActionBadge
+				action={last.action}
+				entryPrice={last.entry_price}
+				stopLoss={last.stop_loss}
+			/>
 			<span
 				className={last.approved ? 'text-foreground' : 'text-muted-foreground'}
 			>

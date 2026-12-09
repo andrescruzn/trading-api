@@ -8,8 +8,9 @@
 # que el exchange ejecutó después).
 #
 # - Sin posición: la crea con qty y avg_price del fill.
-# - Con posición: apply_buy_fill / apply_sell_fill recalculan el precio
-#   promedio ponderado (WAP) y el P&L realizado (lógica pura de Position).
+# - Con posición: Position.apply_fill recalcula el precio promedio
+#   ponderado (WAP) y el P&L realizado, con qty con signo.
+# - `allow_short` (perpetuos): una venta estando flat abre un corto.
 # ======================================================================
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ def apply_fill(
     fill_qty: Decimal,
     fill_price: Decimal,
     side: str,
+    allow_short: bool = False,
 ) -> Position:
     """Crea o actualiza la posición (sin commit: lo hace el servicio)."""
     is_new = position is None
@@ -42,10 +44,7 @@ def apply_fill(
             realized_pnl=Decimal("0"),
         )
 
-    if side == "buy":
-        position.apply_buy_fill(fill_qty, fill_price)
-    else:
-        position.apply_sell_fill(fill_qty, fill_price)
+    position.apply_fill(side, fill_qty, fill_price, allow_short=allow_short)
 
     if is_new:
         return position_repo.create(position)

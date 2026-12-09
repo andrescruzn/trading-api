@@ -143,18 +143,11 @@ class GenerateSignalService:
         approved = result.approved
 
         # ------------------------------------------------------------------
-        # 3. Determinar acción: APPROVED → buy o sell según la estrategia,
-        #    REJECTED → hold (no operar)
+        # 3. Acción: APPROVED → la dirección de la estrategia (largo = buy,
+        #    corto = sell, solo en perpetuos); REJECTED → hold (no operar)
         # ------------------------------------------------------------------
-        # La dirección (buy/sell) la define el LLM via el reasoning.
-        # Usamos la decisión final para determinar la acción.
-        if approved:
-            # El agente no devuelve explícitamente buy/sell en este diseño:
-            # inferimos del precio vs stop_loss (entry > SL → buy, entry < SL → sell)
-            if result.entry is not None and result.stop_loss is not None:
-                action = "buy" if result.entry > result.stop_loss else "sell"
-            else:
-                action = "hold"
+        if approved and result.entry is not None and result.stop_loss is not None:
+            action = "sell" if result.direction == "short" else "buy"
         else:
             action = "hold"
 

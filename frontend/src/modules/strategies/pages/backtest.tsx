@@ -82,6 +82,18 @@ function Signed({
 
 const columns: DataTableColumn<BacktestTrade>[] = [
 	{
+		id: 'side',
+		header: 'Lado',
+		cell: (row) =>
+			row.side === 'short' ? (
+				<Badge variant="destructive">Corto</Badge>
+			) : (
+				<Badge variant="outline" className="border-chart-1/40 text-chart-1">
+					Largo
+				</Badge>
+			),
+	},
+	{
 		id: 'entry',
 		header: 'Entrada',
 		className: 'whitespace-nowrap',
@@ -145,7 +157,11 @@ function Results({ report }: { report: BacktestReport }) {
 				{report.skipped_in_position > 0
 					? ` (${report.skipped_in_position} con una operación ya abierta)`
 					: ''}
-				.
+				{report.skipped_levels > 0
+					? `; ${report.skipped_levels} no se abrieron porque no había stop loss y take profit válidos o el riesgo/beneficio no llegaba a ${formatNumber(report.min_rr)}:1`
+					: ''}
+				.{' '}
+				{report.direction === 'short' ? 'Opera en corto.' : 'Opera en compra.'}
 			</p>
 			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 				<StatCard
@@ -286,7 +302,8 @@ export function BacktestPage() {
 					</li>
 					<li>
 						Si una vela toca los dos niveles, cuenta el stop loss (el peor
-						caso). Solo compras: en spot no hay ventas en corto.
+						caso). Las estrategias en corto solo se prueban en perpetuos: en
+						spot no hay ventas en corto.
 					</li>
 				</ul>
 			</details>

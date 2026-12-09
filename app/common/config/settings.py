@@ -148,6 +148,12 @@ class Settings:
         # frontend React vive aparte y consume /api/*). /health queda en raíz.
         self.API_PREFIX: str = os.getenv("API_PREFIX", "/api").strip().rstrip("/")
 
+        # Host y puerto del servidor para `python -m app.main`. Mismo nombre que
+        # las variables que lee el CLI de uvicorn (prefijo UVICORN_), así una
+        # sola entrada del .env sirve para las dos formas de arrancar.
+        self.UVICORN_HOST: str = os.getenv("UVICORN_HOST", "127.0.0.1").strip() or "127.0.0.1"
+        self.UVICORN_PORT: int = _env_int("UVICORN_PORT", 8000)
+
         # --------------------------------------------------------------
         # SMTP / Mailer
         # --------------------------------------------------------------

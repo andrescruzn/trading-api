@@ -65,7 +65,8 @@ Funcionan en macOS, Linux y Windows (Git Bash) gracias a `uv`:
 
 ```bash
 uv sync                                                    # instalar dependencias
-uv run uvicorn app.main:app --reload                       # servidor de desarrollo (http://localhost:8000, Swagger en /docs)
+uv run python -m app.main                                  # servidor de desarrollo (puerto en UVICORN_PORT del .env, 8000 por defecto; Swagger en /docs)
+uv run --env-file .env uvicorn app.main:app --reload       # equivalente con uvicorn directo (sin --env-file ignora UVICORN_PORT)
 uv run python -m pytest tests/<modulo>/test_<x>.py -v      # tests de UN archivo
 uv run alembic revision --autogenerate -m "mNN ..."        # generar migración desde los modelos
 uv run alembic upgrade head                                # aplicar migraciones pendientes
@@ -79,7 +80,7 @@ pnpm build                                                 # build de producció
 ```
 
 - **Gestor de paquetes del front: solo `pnpm`.** Nunca `npm`, `npx` ni `pnpx`: `package.json` fija `packageManager` y `devEngines`, y npm falla con `EBADDEVENGINES`. Para ejecutar un binario ya instalado en el proyecto, `pnpm exec <bin>` (p. ej. `pnpm exec tsr generate`); para ejecutar un paquete sin instalarlo, `pnpm dlx <paquete>` (p. ej. `pnpm dlx shadcn@latest add button`). Si un skill o una doc externa trae `npm`/`npx`, traducirlo así.
-- En desarrollo corren **dos procesos**: la API (`uvicorn`, :8000) y el front (`pnpm dev`, :5193). No hay proxy: el front llama directo a `VITE_API_URL` (`http://localhost:8000/api`) con CORS y `credentials: 'include'`. La cookie de sesión `SameSite=Lax` viaja porque `localhost` con distinto puerto es el mismo sitio: usar siempre `localhost`, nunca `127.0.0.1`.
+- En desarrollo corren **dos procesos**: la API (`python -m app.main`, puerto `UVICORN_PORT`, 8000 por defecto) y el front (`pnpm dev`, :5193). No hay proxy: el front llama directo a `VITE_API_URL` (`http://localhost:8000/api`) con CORS y `credentials: 'include'`. La cookie de sesión `SameSite=Lax` viaja porque `localhost` con distinto puerto es el mismo sitio: usar siempre `localhost`, nunca `127.0.0.1`.
 - Variables del front en **`.env.frontend`** (copiar de `.env.frontend.example`), nunca en el `.env` del backend.
 
 - **NUNCA** correr `pytest tests/` completo salvo que el usuario lo pida.

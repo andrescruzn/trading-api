@@ -275,8 +275,8 @@ El timeframe y el riesgo por operación los pone la estrategia. El dinero depend
   - Agente sandbox: opera en la testnet de Binance (una copia del exchange con saldo ficticio);
     al crearlo escribes con cuánto opera.
   - Agente demo: opera con dinero simulado; al crearlo solo escribes cuánto quieres invertir.
-Los tres tipos conviven, cada uno en su línea del menú: los reales en el Inicio, los sandbox en
-"Agentes sandbox" y los demo en "Agentes demo".
+Los tres tipos conviven, cada uno en su línea del menú: los reales en "Agentes reales", los
+sandbox en "Agentes sandbox" y los demo en "Agentes demo".
 
 Ejemplo: el agente demo "BTC/USDT · EMA Trend Follower" vigila BTC/USDT en velas de 1h con la
 estrategia EMA Trend Follower y el conjunto Tendencia, con 10.000 USDT simulados y arriesgando como
@@ -494,11 +494,12 @@ Arriba a la derecha está la campana de notificaciones: muestra lo último que a
 alertas y cuántas no has visto. Al abrirla quedan como vistas en tu cuenta, así que el
 contador también se limpia en tus otros dispositivos.
 
-Todo se navega desde el menú lateral: Inicio, Operar (mis agentes, alertas, mis cuentas),
+Todo se navega desde el menú lateral: Inicio (el resumen), las tres listas de agentes (reales,
+sandbox y demo), Operar (alertas),
 Explorar (explorar mercados, estrategias, track record) y, según tu rol, "Mi inversión" (inversores)
 o "Administración" (administradores). Las señales, órdenes y alertas de un agente se revisan
 dentro del propio agente, así que no hay listas aparte "de todo el sistema". Para abrir un agente
-que no es tuyo, búscalo en su lista (Inicio, Agentes sandbox o Agentes demo) o en Administración →
+que no es tuyo, búscalo en su lista (Agentes reales, Agentes sandbox o Agentes demo) o en Administración →
 Fondo → "Resumen del fondo", que enlaza cada agente del fondo a su pestaña "Fondo". "Configuración"
 reúne lo que el administrador define para todos: los usuarios (y su rol) y la auditoría. Los
 canales de aviso (Telegram y correo) tienen su propio ítem: Administración → "Notificaciones" (ver 4.5.7).
@@ -1030,7 +1031,7 @@ Un agente es la pieza que automatiza todo y el punto de entrada de la app. Une u
 estrategia, un conjunto de indicadores y su dinero en una sola unidad que analiza el mercado.
 
 Hay tres tipos de agente, cada uno en su propia línea del menú, y conviven a la par:
-  - Agentes reales (menú Inicio): operan con la billetera de Binance. Su dinero es el que les
+  - Agentes reales (menú "Agentes reales"): operan con la billetera de Binance. Su dinero es el que les
     asignas en la pestaña "Fondo" del agente; sin dinero asignado no generan señales (el agente
     lo avisa arriba con "Sin dinero asignado" y un botón "Ir a Fondo").
   - Agentes sandbox (menú "Agentes sandbox"): operan en la testnet de Binance, una copia del
@@ -1180,10 +1181,19 @@ features_hash:
   exactamente qué datos vio la IA cuando tomó la decisión.
 
 Páginas de la UI:
-  /#/dashboard    → Inicio: todos tus agentes (filtro Todos / Activos / Detenidos) con estado,
+  /#/dashboard    → Inicio: el resumen de la app. Saluda, dice cuántos agentes están analizando,
+                    muestra las señales por aprobar, una tarjeta por tipo de agente (cuántos hay,
+                    en qué estado y con qué dinero), cómo va la billetera de Binance (o tu
+                    inversión, si eres inversor), las mejores estrategias y las 4 reglas que
+                    toda operación cumple
+  /#/live-agents  → Agentes reales: todos (filtro Todos / Activos / Detenidos) con estado,
                     símbolo, precio, estrategia y última señal
-  /#/agents/new   → Asistente para crear un agente
-  /#/agents/12    → Detalle del agente 12
+  /#/sandbox-agents, /#/demo-agents → lo mismo para los sandbox y los demo (solo staff)
+  /#/live-agents/new      → Asistente para crear un agente real
+                            (/#/sandbox-agents/new y /#/demo-agents/new para los otros tipos)
+  /#/live-agents/12       → Detalle del agente real 12
+                            (/#/sandbox-agents/12 o /#/demo-agents/12 según su tipo; si abres
+                            la ruta de otro tipo, la app te lleva a la correcta)
 
 ---
 3.5 Módulo 8 — Orders & Execution (Órdenes y Ejecución)
@@ -1265,7 +1275,7 @@ Regla de oro: siempre correr al menos 3 meses en paper mode antes de pasar a liv
 Esto permite acumular 50-100+ operaciones y calcular métricas reales de la estrategia.
 
 Páginas de la UI:
-  /#/agents/12    → Pestañas Órdenes y Posiciones del agente 12; "Nueva orden" abre un formulario
+  /#/live-agents/12 → Pestañas Órdenes y Posiciones del agente 12; "Nueva orden" abre un formulario
                     para crear una orden manual (/#/orders ahora lleva al inicio)
 
 ---

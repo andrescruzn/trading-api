@@ -35,7 +35,7 @@ Hash routing: la URL real es `/#/<ruta>`.
 
 **Usuario (todos los roles):**
 - `/#/market/explorer` — "Explorar mercados": ranking por fuerza de tendencia (velas 1d) con filtro por clase de activo y "Crear agente" (abre el asistente con el símbolo elegido). Un mercado **bajista de spot** muestra "Solo observación" (en spot no hay cortos); un **perpetuo bajista** sí ofrece "Crear agente" (se opera en corto) y sube en la lista (desde 2026-12-09). Columnas **Precio**, **24 h** y **Volumen 24 h** en vivo (se refrescan cada minuto; sin exchange, Precio cae al último cierre diario en gris). Encima de la tabla, el panel **Recomendaciones de la IA** ([M6](M06-AI-AGENT.md)): todos ven la última; el super admin ve "Pedir recomendaciones" y "Crear agente" en cada tarjeta (abre el asistente con mercado y estrategia elegidos). Los admin ven además "Actualizar datos"
-- Las velas del símbolo y timeframe de cada agente se ven en su pestaña **Mercado** (`/#/agents/:id`, [M7](M07-BOTS-SIGNALS.md)): solo existen velas para agentes activos, así que no hay visor suelto para el usuario. `/#/market/symbols` redirige a `/#/market/explorer` y `/#/market/candles` al inicio (`/#/dashboard`).
+- Las velas del símbolo y timeframe de cada agente se ven en su pestaña **Mercado** (`/#/<tipo>-agents/:id`, [M7](M07-BOTS-SIGNALS.md)): solo existen velas para agentes activos, así que no hay visor suelto para el usuario. `/#/market/symbols` redirige a `/#/market/explorer` y `/#/market/candles` al inicio (`/#/dashboard`).
 
 **Admin:**
 - `/#/admin/symbols` — Gestionar símbolos
@@ -200,7 +200,7 @@ from app.modules.market.rest import exchanges_router, symbols_router, timeframes
 | `/#/admin/exchanges` | `routes/_app/admin/exchanges.tsx` | Redirección a `/admin/symbols` (página quitada el 2026-10-26) |
 | `/#/admin/symbols` | `routes/_app/admin/symbols.lazy.tsx` | `pages/admin-symbols.tsx` + `components/symbol-form-dialog.tsx` |
 | `/#/admin/timeframes` | `routes/_app/admin/timeframes.lazy.tsx` | `pages/admin-timeframes.tsx` |
-| — (pestaña Mercado de `/#/agents/:id`, [M7](M07-BOTS-SIGNALS.md)) | — | `components/candles-table.tsx` (`CandlesTable`) |
+| — (pestaña Mercado de `/#/<tipo>-agents/:id`, [M7](M07-BOTS-SIGNALS.md)) | — | `components/candles-table.tsx` (`CandlesTable`) |
 
 - Recomendaciones de la IA: `api/recommendations.api.ts`, `hooks/use-recommendation-queries.ts` (`useLatestRecommendationQuery`) y `hooks/use-recommendation-mutations.ts` (`useGenerateRecommendationsMutation`). Viven en `market` porque solo se muestran en el explorador; el backend es de [M6](M06-AI-AGENT.md).
 - Volumen abreviado con `formatCompactNumber` (`shared/lib/format.ts`, `es-CO`: `980000` → `980 k`, `1234567` → `1,2 M`, `1.2e9` → `1200 M`, `45e9` → `45 mil M`).

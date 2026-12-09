@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
 
-// Los agentes se listan en el inicio (con su filtro por estado).
+// Sin tipo en la URL: se abre la lista de agentes reales (cada tipo tiene la suya).
 export const Route = createFileRoute('/_app/agents/')({
 	beforeLoad: () => {
-		throw redirect({ to: '/dashboard', replace: true });
+		throw redirect({ to: '/live-agents', replace: true });
 	},
 });

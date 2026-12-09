@@ -4,6 +4,7 @@ import { usePageBreadcrumb } from '@/modules/app-shell/hooks/use-page-breadcrumb
 import { useCanManage } from '@/modules/auth/hooks/use-can-manage';
 import { AgentsBoard } from '@/modules/bots/components/agents-board';
 import { AgentsEmptyState } from '@/modules/bots/components/agents-empty-state';
+import { AGENT_ROUTES } from '@/modules/bots/lib/agent-routes';
 import { PageListHeader } from '@/modules/shared/components/page-list-header';
 import {
 	Alert,
@@ -11,7 +12,7 @@ import {
 	AlertTitle,
 } from '@/modules/ui/components/alert';
 
-// Agentes de la testnet de Binance: conviven con los reales (Inicio) y los
+// Agentes de la testnet de Binance: conviven con los reales y los
 // demo. Sus órdenes sí llegan a un exchange (la red de pruebas), así que
 // prueban el circuito real completo sin dinero real ni el fondo.
 export function SandboxAgentsPage() {
@@ -28,8 +29,7 @@ export function SandboxAgentsPage() {
 					{
 						label: 'Crear agente sandbox',
 						icon: <IconPlus />,
-						onClick: () =>
-							navigate({ to: '/agents/new', search: { mode: 'sandbox' } }),
+						onClick: () => navigate({ to: AGENT_ROUTES.sandbox.new }),
 						hidden: !canManage,
 					},
 				]}

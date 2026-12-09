@@ -43,7 +43,7 @@
 Hash routing: la URL real es `/#/<ruta>`.
 
 **Páginas — Usuario (cualquier usuario autenticado):**
-- Las órdenes de cada agente viven en su detalle (`/#/agents/:id`, [M7](M07-BOTS-SIGNALS.md)): pestaña **Órdenes** (con "Nueva orden", que en órdenes a mercado que abren posición —compra, o venta en corto en un perpetuo; desde 2026-12-09— ofrece **Protección automática** opcional: stop loss y take profit; y botón **Cancelar** con confirmación en las órdenes live abiertas) y **Posiciones** (con las ejecuciones debajo). `/#/orders` redirige al inicio (`/#/dashboard`) (era un selector de agente que repetía esas pestañas). Las posiciones con protección muestran "Protección automática: SL … · TP …" y, si el SL está en el exchange (live), "El stop loss está como orden en el exchange." Desde el 2026-12-09 cada posición lleva el badge **Largo** o **Corto** y la cantidad sin signo.
+- Las órdenes de cada agente viven en su detalle (`/#/<tipo>-agents/:id`, [M7](M07-BOTS-SIGNALS.md)): pestaña **Órdenes** (con "Nueva orden", que en órdenes a mercado que abren posición —compra, o venta en corto en un perpetuo; desde 2026-12-09— ofrece **Protección automática** opcional: stop loss y take profit; y botón **Cancelar** con confirmación en las órdenes live abiertas) y **Posiciones** (con las ejecuciones debajo). `/#/orders` redirige al inicio (`/#/dashboard`) (era un selector de agente que repetía esas pestañas). Las posiciones con protección muestran "Protección automática: SL … · TP …" y, si el SL está en el exchange (live), "El stop loss está como orden en el exchange." Desde el 2026-12-09 cada posición lleva el badge **Largo** o **Corto** y la cantidad sin signo.
 - Aprobar / descartar una señal pendiente: en el detalle de la señal del agente y en la tarjeta "Señales por aprobar" del dashboard ([M7](M07-BOTS-SIGNALS.md)); llaman a `POST /api/signals/{id}/approve|reject` de este módulo.
 
 - `/#/track-record` — "Track record" (Explorar): por estrategia y modo, sumando las operaciones cerradas de todos los agentes que la usan; anónimo y en retornos %.
@@ -323,7 +323,7 @@ Por agente: `risk_params.max_notional` (tope propio; se aplica el menor) y `risk
 ### Frontend (`frontend/src/modules/orders/`)
 | Ruta | Archivo de ruta | Página / componentes |
 |-----|----------|----|
-| `/#/agents/:id` (pestañas Órdenes y Posiciones, página de [M7](M07-BOTS-SIGNALS.md)) | — | `components/orders-table.tsx` + `components/positions-grid.tsx` + `components/fills-table.tsx` + `components/order-form-dialog.tsx` + `components/order-fills-dialog.tsx` |
+| `/#/<tipo>-agents/:id` (pestañas Órdenes y Posiciones, página de [M7](M07-BOTS-SIGNALS.md)) | — | `components/orders-table.tsx` + `components/positions-grid.tsx` + `components/fills-table.tsx` + `components/order-form-dialog.tsx` + `components/order-fills-dialog.tsx` |
 | `/#/orders` | `routes/_app/orders.tsx` | Redirección a `/dashboard` |
 
 - Paginación en el servidor (2026-10-20): `listOrdersPage(filters, {page, page_size})` → `Paginated<Order>` y `useOrdersPageQuery` (clave `['orders', 'page', filtros, página]`, `keepPreviousData`), usados por Todas las órdenes y por la pestaña Órdenes del agente. `OrdersTable` acepta `pagination` / `isFetching` y los pasa a `DataTable`.

@@ -197,7 +197,7 @@ const columns: DataTableColumn<TrendExplorerRow>[] = [
 					variant="ghost"
 					size="sm"
 					render={
-						<Link to="/agents/new" search={{ symbol_id: row.symbol_id }} />
+						<Link to="/live-agents/new" search={{ symbol_id: row.symbol_id }} />
 					}
 				>
 					<IconRobot />

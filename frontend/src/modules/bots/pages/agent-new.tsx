@@ -5,7 +5,7 @@ import {
 	IconLoader2,
 	IconRocket,
 } from '@tabler/icons-react';
-import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -21,6 +21,7 @@ import {
 	useCreateBotMutation,
 	useTransitionBotMutation,
 } from '@/modules/bots/hooks/use-bots-mutations';
+import { AGENT_ROUTES } from '@/modules/bots/lib/agent-routes';
 import {
 	defaultAgentName,
 	isFeatureSetCompatible,
@@ -144,8 +145,6 @@ function SummaryRow({
 	);
 }
 
-const routeApi = getRouteApi('/_app/agents/new');
-
 /** Título del asistente según el tipo (el real es el agente por defecto). */
 const NEW_AGENT_TITLES: Record<BotMode, string> = {
 	live: 'Nuevo agente',
@@ -162,9 +161,12 @@ function moneySummary(mode: BotMode, capital: string | undefined) {
 		: `${formatPrice(capital)} simulados`;
 }
 
-export function AgentNewPage() {
-	const search = routeApi.useSearch();
-	const mode: BotMode = search.mode ?? 'live';
+/**
+ * Asistente de creación bajo la ruta de cada tipo (`/live-agents/new`,
+ * `/sandbox-agents/new`, `/demo-agents/new`): la ruta decide el tipo.
+ */
+export function AgentNewPage({ mode }: { mode: BotMode }) {
+	const search = useSearch({ strict: false });
 	const isLive = mode === 'live';
 	const listCrumb = AGENT_LIST_CRUMBS[mode];
 	usePageBreadcrumb([listCrumb, { label: NEW_AGENT_TITLES[mode] }]);
@@ -270,7 +272,7 @@ export function AgentNewPage() {
 				onSuccess: (bot) => {
 					const openDetail = () =>
 						navigate({
-							to: '/agents/$agentId',
+							to: AGENT_ROUTES[mode].detail,
 							params: { agentId: String(bot.id) },
 						});
 					if (!formValues.start_now) {

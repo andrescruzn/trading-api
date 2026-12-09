@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Candle } from '@/modules/market/api/market.api';
 import type { PriceLevel } from '@/modules/market/lib/price-chart';
+import { useElementWidth } from '@/modules/shared/hooks/use-element-width';
+import { niceTicks } from '@/modules/shared/lib/chart-scale';
 import {
 	formatDate,
 	formatDateTime,
@@ -30,41 +32,12 @@ const LEVEL_STROKE: Record<PriceLevel['tone'], string> = {
 	critical: 'stroke-destructive',
 };
 
-function useWidth() {
-	const ref = useRef<HTMLDivElement>(null);
-	const [width, setWidth] = useState(0);
-	useEffect(() => {
-		const node = ref.current;
-		if (!node) return;
-		const observer = new ResizeObserver(([entry]) =>
-			setWidth(entry.contentRect.width),
-		);
-		observer.observe(node);
-		return () => observer.disconnect();
-	}, []);
-	return { ref, width };
-}
-
-/** 4 marcas "redondas" entre min y max. */
-function niceTicks(min: number, max: number): number[] {
-	const span = max - min || Math.abs(max) || 1;
-	const raw = span / 3;
-	const magnitude = 10 ** Math.floor(Math.log10(raw));
-	const step =
-		[1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= raw) ?? raw;
-	const start = Math.ceil(min / step) * step;
-	const ticks: number[] = [];
-	for (let value = start; value <= max + step * 1e-9; value += step)
-		ticks.push(value);
-	return ticks;
-}
-
 export function PriceLineChart({
 	candles,
 	levels = [],
 	className,
 }: PriceLineChartProps) {
-	const { ref, width } = useWidth();
+	const { ref, width } = useElementWidth();
 	const [hover, setHover] = useState<number | null>(null);
 
 	const points = useMemo(

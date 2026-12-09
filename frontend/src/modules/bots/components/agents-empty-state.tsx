@@ -10,6 +10,7 @@ import { useCanManage } from '@/modules/auth/hooks/use-can-manage';
 import { useHasRole } from '@/modules/auth/hooks/use-has-role';
 import { STAFF_ROLES } from '@/modules/auth/lib/roles';
 import type { BotMode } from '@/modules/bots/api/bots.api';
+import { AGENT_ROUTES } from '@/modules/bots/lib/agent-routes';
 import { Button } from '@/modules/ui/components/button';
 
 const HOW_IT_WORKS = [
@@ -100,7 +101,7 @@ export function AgentsEmptyState({ mode }: { mode: BotMode }) {
 					</h2>
 					<p className="text-muted-foreground">{copy.text}</p>
 					<div>
-						<Button render={<Link to="/agents/new" search={{ mode }} />}>
+						<Button render={<Link to={AGENT_ROUTES[mode].new} />}>
 							<IconPlus />
 							{copy.cta}
 						</Button>

@@ -10,6 +10,7 @@ import {
 	SignalActionBadge,
 } from '@/modules/bots/components/bot-badges';
 import { useSignalsQuery } from '@/modules/bots/hooks/use-bots-queries';
+import { AGENT_ROUTES } from '@/modules/bots/lib/agent-routes';
 import {
 	type BotCatalogs,
 	describeBot,
@@ -75,7 +76,7 @@ export function AgentCard({ bot, catalogs, className }: AgentCardProps) {
 				<div className="flex min-w-0 items-center gap-2.5">
 					<AgentStatusDot status={bot.status} />
 					<Link
-						to="/agents/$agentId"
+						to={AGENT_ROUTES[bot.mode].detail}
 						params={{ agentId: String(bot.id) }}
 						className="truncate font-semibold after:absolute after:inset-0 hover:underline"
 					>
@@ -124,7 +125,10 @@ export function AgentCard({ bot, catalogs, className }: AgentCardProps) {
 					size="xs"
 					variant="ghost"
 					render={
-						<Link to="/agents/$agentId" params={{ agentId: String(bot.id) }} />
+						<Link
+							to={AGENT_ROUTES[bot.mode].detail}
+							params={{ agentId: String(bot.id) }}
+						/>
 					}
 				>
 					Ver detalle

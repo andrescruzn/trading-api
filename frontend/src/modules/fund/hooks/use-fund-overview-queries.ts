@@ -10,11 +10,12 @@ const MY_SUMMARY_QUERY_KEY = ['fund-my-summary'] as const;
 const REFETCH_MS = 60_000;
 
 /** Solo staff: el backend responde 403 a un inversor. */
-function useFundOverviewQuery() {
+function useFundOverviewQuery({ enabled = true }: { enabled?: boolean } = {}) {
 	return useQuery({
 		queryKey: FUND_OVERVIEW_QUERY_KEY,
 		queryFn: getFundOverview,
 		refetchInterval: REFETCH_MS,
+		enabled,
 	});
 }
 

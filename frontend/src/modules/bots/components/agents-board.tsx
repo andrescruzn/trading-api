@@ -20,7 +20,7 @@ type StatusFilter = 'all' | 'active' | 'stopped';
 const ACTIVE_STATUSES: BotStatus[] = ['running', 'paused'];
 
 type AgentsBoardProps = {
-	/** `live` = agentes reales (Inicio) · `sandbox` = testnet · `paper` = agentes demo. */
+	/** `live` = agentes reales · `sandbox` = testnet · `paper` = agentes demo. */
 	mode: BotMode;
 	/** Lo que se ve cuando aún no hay agentes de este tipo. */
 	emptyState: ReactNode;
@@ -35,9 +35,9 @@ const BOARD_TITLES: Record<BotMode, string> = {
 
 /**
  * Lista de agentes de un tipo (reales, sandbox o demo) con sus números y el
- * filtro por estado. Los tres tipos conviven, cada uno con su propia lista:
- * Inicio muestra los reales, "Agentes sandbox" los de la testnet y "Agentes
- * demo" los de dinero simulado.
+ * filtro por estado. Los tres tipos conviven, cada uno con su propia página:
+ * "Agentes reales", "Agentes sandbox" (testnet) y "Agentes demo" (dinero
+ * simulado).
  */
 export function AgentsBoard({ mode, emptyState }: AgentsBoardProps) {
 	const botsQuery = useBotsByModeQuery(mode);

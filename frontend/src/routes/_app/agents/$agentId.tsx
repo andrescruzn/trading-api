@@ -1,23 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { z } from 'zod';
+import { agentDetailSearchSchema } from '@/modules/bots/lib/agent-routes';
 
-// `?tab=` abre una pestaña del detalle (p. ej. `fund` desde Resumen del fondo).
-const agentDetailSearchSchema = z.object({
-	tab: z
-		.enum([
-			'signals',
-			'orders',
-			'positions',
-			'performance',
-			'fund',
-			'market',
-			'config',
-			'history',
-		])
-		.optional()
-		.catch(undefined),
-});
-
+// Solo redirige (ver `AgentRedirectPage`); conserva `?tab=`.
 export const Route = createFileRoute('/_app/agents/$agentId')({
 	validateSearch: agentDetailSearchSchema,
 });

@@ -47,11 +47,14 @@ function useMyBotsQuery(options: { enabled?: boolean } = {}) {
 }
 
 /**
- * Agentes reales (`live`) o demo (`paper`): el staff ve los de todo el
- * sistema (los crean los super admin); el resto, solo los suyos.
+ * Agentes reales (`live`), sandbox o demo (`paper`): el staff ve los de todo
+ * el sistema (los crean los super admin); el resto, solo los suyos.
  */
-function useBotsByModeQuery(mode: BotMode) {
-	return useBotsQuery({ mode });
+function useBotsByModeQuery(
+	mode: BotMode,
+	options: { enabled?: boolean } = {},
+) {
+	return useBotsQuery({ mode }, options);
 }
 
 function useBotQuery(id: number | null) {

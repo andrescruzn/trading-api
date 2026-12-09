@@ -210,16 +210,16 @@ function describeBotMoney(bot: Pick<Bot, 'mode' | 'demo_capital'>): string {
 
 /**
  * Lista de la que cuelga cada tipo de agente (raíz de la miga): reales en
- * Inicio, sandbox en "Agentes sandbox" y demo en "Agentes demo". También
+ * "Agentes reales", sandbox en "Agentes sandbox" y demo en "Agentes demo". También
  * decide el ítem marcado del sidebar.
  */
-type AgentListPath = '/dashboard' | '/sandbox-agents' | '/demo-agents';
+type AgentListPath = '/live-agents' | '/sandbox-agents' | '/demo-agents';
 
 const AGENT_LIST_CRUMBS: Record<
 	BotMode,
 	{ label: string; href: AgentListPath }
 > = {
-	live: { label: 'Inicio', href: '/dashboard' },
+	live: { label: 'Agentes reales', href: '/live-agents' },
 	sandbox: { label: 'Agentes sandbox', href: '/sandbox-agents' },
 	paper: { label: 'Agentes demo', href: '/demo-agents' },
 };

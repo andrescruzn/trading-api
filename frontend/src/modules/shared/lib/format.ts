@@ -135,6 +135,27 @@ function formatDate(iso: string | null | undefined): string {
 	});
 }
 
+/** Fecha larga de hoy en hora de Colombia: `martes, 9 de diciembre`. */
+function formatTodayLong(now: Date = new Date()): string {
+	return now.toLocaleDateString(LOCALE, {
+		weekday: 'long',
+		day: 'numeric',
+		month: 'long',
+		timeZone: APP_TIME_ZONE,
+	});
+}
+
+/** Hora actual (0–23) en hora de Colombia, para saludos según el momento. */
+function appHourNow(now: Date = new Date()): number {
+	return Number(
+		now.toLocaleString('en-US', {
+			hour: 'numeric',
+			hourCycle: 'h23',
+			timeZone: APP_TIME_ZONE,
+		}),
+	);
+}
+
 /** `2026-10-23 10:00:00` en hora de Colombia: para CSV y archivos. */
 function formatTimestamp(iso: string | null | undefined): string {
 	const date = parseApiDate(iso);
@@ -162,6 +183,7 @@ function startOfNextAppDayIso(day: string): string {
 
 export {
 	APP_TIME_ZONE,
+	appHourNow,
 	EMPTY,
 	formatCompactNumber,
 	formatDate,
@@ -174,6 +196,7 @@ export {
 	formatSignedPercentValue,
 	formatSignedPrice,
 	formatTimestamp,
+	formatTodayLong,
 	parseApiDate,
 	startOfAppDayIso,
 	startOfNextAppDayIso,

@@ -7,13 +7,13 @@ import {
 	IconPlus,
 	IconX,
 } from '@tabler/icons-react';
-import { getRouteApi, Link } from '@tanstack/react-router';
+import { Link, Navigate, useParams, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { usePageBreadcrumb } from '@/modules/app-shell/hooks/use-page-breadcrumb';
 import { useCanManage } from '@/modules/auth/hooks/use-can-manage';
 import { useHasRole } from '@/modules/auth/hooks/use-has-role';
 import { STAFF_ROLES } from '@/modules/auth/lib/roles';
-import type { Bot, Signal } from '@/modules/bots/api/bots.api';
+import type { Bot, BotMode, Signal } from '@/modules/bots/api/bots.api';
 import { AgentControls } from '@/modules/bots/components/agent-controls';
 import {
 	AgentFundNotice,
@@ -36,6 +36,7 @@ import { SignalsTable } from '@/modules/bots/components/signals-table';
 import { useBotCatalogs } from '@/modules/bots/hooks/use-bot-catalogs';
 import { useUpdateBotMutation } from '@/modules/bots/hooks/use-bots-mutations';
 import { useBotQuery } from '@/modules/bots/hooks/use-bots-queries';
+import { AGENT_ROUTES } from '@/modules/bots/lib/agent-routes';
 import {
 	AGENT_LIST_CRUMBS,
 	describeBot,
@@ -95,8 +96,6 @@ import {
 	TabsTrigger,
 } from '@/modules/ui/components/tabs';
 import { toast } from '@/modules/ui/components/toast';
-
-const routeApi = getRouteApi('/_app/agents/$agentId');
 
 // Mientras el agente espera sus primeros indicadores, se revisa cada 30 s.
 const PREPARING_REFETCH_MS = 30_000;
@@ -467,26 +466,28 @@ function ConfigTab({ bot }: { bot: Bot }) {
 // Página
 // ======================================================================
 
-export function AgentDetailPage() {
-	const { agentId } = routeApi.useParams();
+/**
+ * Detalle de un agente bajo la ruta de su tipo (`/live-agents/:id`,
+ * `/sandbox-agents/:id` o `/demo-agents/:id`). Si el agente es de otro tipo,
+ * redirige a la ruta correcta.
+ */
+export function AgentDetailPage({ mode }: { mode: BotMode }) {
+	const { agentId } = useParams({ strict: false });
 	const id = Number(agentId);
 	const botQuery = useBotQuery(Number.isInteger(id) && id > 0 ? id : null);
 	const { catalogs } = useBotCatalogs();
 	const [selectedSignal, setSelectedSignal] = useState<Signal | null>(null);
 	// `?tab=fund` llega desde Resumen del fondo
-	const search = routeApi.useSearch();
+	const search = useSearch({ strict: false });
 	const [tab, setTab] = useState<string>(search.tab ?? 'signals');
 	const isStaff = useHasRole(STAFF_ROLES);
 	const bot = botQuery.data;
 
-	// Cada tipo cuelga de su lista: reales de Inicio, sandbox de "Agentes
-	// sandbox" y demo de "Agentes demo". La raíz también decide el ítem marcado
-	// del sidebar, así que no se declara hasta saber el modo.
-	usePageBreadcrumb(
-		bot
-			? [AGENT_LIST_CRUMBS[bot.mode], { label: describeBot(bot) }]
-			: [{ label: 'Agente' }],
-	);
+	// Cada tipo cuelga de su lista: la ruta ya dice cuál es.
+	usePageBreadcrumb([
+		AGENT_LIST_CRUMBS[mode],
+		{ label: bot ? describeBot(bot) : 'Agente' },
+	]);
 
 	if (botQuery.isLoading) {
 		return (
@@ -505,11 +506,26 @@ export function AgentDetailPage() {
 					title="No pudimos abrir el agente"
 					error={botQuery.error ?? new Error('No encontramos ese agente.')}
 				/>
-				<Button variant="outline" render={<Link to="/dashboard" />}>
+				<Button
+					variant="outline"
+					render={<Link to={AGENT_ROUTES[mode].list} />}
+				>
 					<IconArrowLeft />
-					Volver al inicio
+					Volver a {AGENT_LIST_CRUMBS[mode].label}
 				</Button>
 			</div>
+		);
+	}
+
+	// El agente es de otro tipo: se abre bajo la ruta que le corresponde.
+	if (bot.mode !== mode) {
+		return (
+			<Navigate
+				to={AGENT_ROUTES[bot.mode].detail}
+				params={{ agentId: String(bot.id) }}
+				search={{ tab: search.tab }}
+				replace
+			/>
 		);
 	}
 

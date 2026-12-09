@@ -14,7 +14,7 @@
 | Lo usan | [M7](M07-BOTS-SIGNALS.md) (regla del 1 % sobre el capital del agente) y [M8](M08-ORDERS-EXECUTION.md) (drawdown del RiskGate) vía `FundCapitalPort`. Reemplazó a [M10](M10-BILLING.md) (retirado en la F6) |
 | Prefijo API | `/api/fund/settings`, `/api/fund/deposits`, `/api/fund/me`, `/api/fund/participants`, `/api/fund/agents`, `/api/fund/allocations`, `/api/fund/redemptions`, `/api/fund/fees`, `/api/fund/commission-shares`, `/api/fund/commissions`, `/api/fund/withdrawals`, `/api/fund/overview` |
 | Frontend | `frontend/src/modules/fund` |
-| Última revisión | 2026-12-01 |
+| Última revisión | 2026-12-09 (capital del agente con cortos de perpetuos: lo abierto con signo; no se liquida con un corto abierto) |
 
 ## Descripción
 
@@ -106,6 +106,8 @@ Hash routing: la URL real es `/#/<ruta>`.
 | **`FundCapitalPort`** en el dominio de bots; lo implementa `AgentCapitalService` y lo inyectan los providers de bots y orders (import diferido) | El 1 % y el drawdown usan el capital del agente sin que bots/orders importen el módulo fund (sin ciclos) | Importar fund desde bots |
 | Flujo de caja con **funding** (2026-10-26): `CashFlow.net = ventas − compras − comisiones + funding` de `funding_payments` desde `last_funding_id`; al abrir un pool el cursor arranca en el funding de hoy | Con perpetuos a 1x el funding es dinero real que entra o sale del agente | Ignorarlo (la conciliación descuadraría) |
 | Capital para el 1 % = equity liquidada + flujo desde entonces + lo abierto **a costo** | No depende del precio del momento; una pérdida reduce el tamaño de inmediato | Solo la equity liquidada (no ve las pérdidas) · marcar a mercado |
+| **Lo abierto con signo** (`AgentCapitalService.open_cost`, 2026-12-09): suma `qty × avg_price` de las posiciones con `qty != 0`; un largo suma (activo) y un corto de perpetuo resta (deuda: la venta que lo abrió ya sumó esa caja al flujo) | Sin el signo, abrir un corto inflaría el capital del agente con el dinero de la venta y el 1 % crecería solo por abrirlo | Contar solo los largos (`qty > 0`, lo de antes) |
+| **No se liquida con ninguna posición abierta**, larga o corta (`SettleAgentService`: `open_cost != 0`) | La liquidación necesita el agente plano para que el flujo de caja sea la equity real | Bloquear solo los largos (`> 0`): un corto abierto pasaba la liquidación con el dinero de la venta como si fuera ganancia |
 | Agente sobre la billetera **sin pool = capital 0** (decisión del usuario) | Nadie arriesga el dinero de todos por fuera de la contabilidad del fondo | Que use el saldo libre de la billetera |
 | Comisiones en la moneda base del par no se restan (ya se reflejan en lo que se vende); en otra moneda (BNB) se informan sin valorar | Evita restar dos veces; lo no valorado queda visible | Valorar BNB a precio de mercado |
 | Liquidación con **UPDATE condicional** del pool (`last_fill_id` y liquidación anterior esperados) | Dos liquidaciones simultáneas no suman dos veces el resultado | Bloqueo pesimista |
@@ -281,6 +283,7 @@ Gateway ([M4](M04-ACCOUNTS-PORTFOLIO.md)): `WalletGateway.fetch_deposits`, `fetc
 - **Agentes de la billetera sin pool no generan señales** (`AGENT_NO_FUND_CAPITAL`): hay que abrirlos al fondo, asignarles dinero y liquidarlos una vez.
 - **Órdenes manuales** sobre un agente del fondo cuentan en su resultado; sobre uno sin participantes bloquean la liquidación (equity sin dueño).
 - **Comisión en la moneda base del par** (Binance sin BNB cobra la compra en BTC): la posición puede quedar con un residuo que bloquea la liquidación por "posición abierta".
+- **Cortos y liquidación (2026-12-09):** un agente con un corto abierto no se liquida ("posición abierta"), igual que con un largo; hay que cerrarlo antes. Mientras está abierto, el capital del agente = flujo (con el dinero de la venta) − costo del corto: no crece por abrirlo. Lo mismo aplica a la conciliación: el corto se cuenta a costo, no a mercado.
 - **Porcentajes en la API:** la BD guarda fracciones (0,5 = 50 %); la API los manda en % con `_pct`, que usa `format(..., "f")` porque `Decimal.normalize()` deja exponentes (`2E+2`) que la UI no entiende.
 - **Liquidar con salidas en cola sin tabla de comisión o sin reparto** queda bloqueado: primero publicar ambos en Comisiones.
 - **Dirección de retiro nueva:** 48 h sin poder usarla; conviene registrarla antes de pedir la salida.
@@ -355,3 +358,4 @@ Lista de verificación (todo debe estar en ✅ antes del primer depósito de un 
 - **2026-10-26** — **Billetera única de Binance y agentes demo:** `WalletContextResolver` asegura la billetera ([M4](M04-ACCOUNTS-PORTFOLIO.md)) antes de resolverla y el gateway ya no recibe `CredentialsCipher` (las credenciales están en el `.env`). Solo los agentes reales pueden abrirse al fondo; los demo ([M7](M07-BOTS-SIGNALS.md)) operan dinero simulado. Las ramas de billetera de práctica quedan sin uso (ver Posibles mejoras).
 - **2026-11-26** — Avisos del fondo: el correo y Telegram respetan los interruptores de Notificaciones ([M12](M12-NOTIFICATIONS.md)); el token sale de la BD.
 - **2026-12-01** — **Fondo dentro del agente:** pestaña **Fondo** en el detalle de cada agente real (abrir al fondo, asignar dinero, en cola, salidas, liquidar) (`PoolPanel`); `GET /api/fund/agents/by-bot/{bot_id}`. Se retira **Agentes del fondo** del menú: Resumen del fondo enlaza cada agente a su pestaña Fondo (`/#/agents/:id?tab=fund`) y las URLs viejas redirigen a `/#/admin/fund`; se borran `GET /api/fund/agents` y `GET /api/fund/agents/eligible`. Se quita el modo testnet del fondo (`WalletContext.sandbox`, `LIVE_USE_SANDBOX`): los agentes sandbox de [M7](M07-BOTS-SIGNALS.md) operan la testnet con monto propio y no entran al fondo.
+- **2026-12-09** — **Cortos de perpetuos en el capital del agente** ([M8](M08-ORDERS-EXECUTION.md)): `AgentCapitalService.open_cost` lleva signo (`qty != 0`; un corto es deuda y resta lo que la venta sumó al flujo, así abrirlo no infla el capital ni el 1 %); `SettleAgentService` bloquea la liquidación con cualquier posición abierta (`open_cost != 0`, antes `> 0`). Sin tests en `tests/fund/`.

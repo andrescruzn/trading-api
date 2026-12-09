@@ -49,13 +49,16 @@ donde de verdad se compra.
 
 1.3.1 ¿Qué mercados puedo operar? (cripto, metales, materias primas, acciones)
 
-Además de cripto, la app trae **perpetuos TradFi** de Binance. Un perpetuo es un contrato
+Además de cripto, la app trae **perpetuos** de Binance. Un perpetuo es un contrato
 que sigue el precio de un activo real sin que lo compres de verdad: `XAU/USDT:USDT` sube y baja
-como el oro, y se paga en USDT. Se reconocen por el `:USDT` al final.
+como el oro, y se paga en USDT. Se reconocen por el `:USDT` al final. Hay perpetuos TradFi (oro,
+petróleo, acciones…) y, desde diciembre de 2026, también perpetuos cripto (`BTC/USDT:USDT`,
+`ETH/USDT:USDT`, `SOL/USDT:USDT`): siguen el precio de la cripto, pero permiten la venta en corto
+(ver 1.3.2). `BTC/USDT` (sin `:USDT`) es spot: ahí solo se compra.
 
 | Clase | Ejemplos en la app | Qué sigue |
 |---|---|---|
-| Cripto | BTC/USDT, ETH/USDT, SOL/USDT… | La criptomoneda |
+| Cripto | BTC/USDT, ETH/USDT, SOL/USDT… (spot) y BTC/USDT:USDT, ETH/USDT:USDT, SOL/USDT:USDT (perpetuos) | La criptomoneda |
 | Metal | XAU (oro), XAG (plata), XPT (platino), XPD (paladio), PAXG/USDT | El metal (PAXG es oro tokenizado en spot) |
 | Materia prima | CL (petróleo WTI), NATGAS (gas natural), COPPER (cobre) | El precio del barril, del gas o del cobre |
 | ETF | SPY (S&P 500), QQQ (Nasdaq 100) | El índice de la bolsa de EE. UU. |
@@ -64,13 +67,13 @@ como el oro, y se paga en USDT. Se reconocen por el `:USDT` al final.
 Ventajas: abren 24/7 como la cripto y se descargan igual, así que los agentes funcionan sin cambios.
 
 Con dinero real (live), un perpetuo se opera así:
-  - Solo comprando: el agente compra y luego vende para cerrar. No apuesta a la baja (no abre
-    "cortos").
+  - En compra o en venta en corto, según la estrategia del agente (ver 1.3.2). Una compra gana si
+    el precio sube; una venta en corto, si baja.
   - Sin apalancamiento (1x) y con margen aislado: la posición nunca vale más que el dinero que
     pones, y una pérdida no toca el resto de la billetera.
   - Desde la billetera de Futuros de Binance (es distinta de la de Spot). Un super admin pasa a
-    mano los USDT de Spot a Futuros; si no hay margen suficiente, la compra se rechaza con un
-    aviso.
+    mano los USDT de Spot a Futuros; si no hay margen suficiente, la orden que abre la posición
+    (compra o venta en corto) se rechaza con un aviso.
   - Un solo agente live por perpetuo: Binance junta en una sola posición todo lo que se opera en
     ese símbolo.
   - El funding: cada pocas horas Binance cobra o paga un pequeño monto a quien tiene la posición
@@ -90,6 +93,31 @@ posición "unidireccional" (One-way) en las preferencias de Futuros.
 Forex (EUR/USD, USD/JPY) y los índices "de verdad" no están conectados: necesitan otro proveedor
 de datos y un bróker. Ojo con `SPX/USDT:USDT` en Binance: no es el S&P 500, es una memecoin.
 
+1.3.2 ¿Qué es una venta en corto?
+
+Normalmente se gana comprando barato y vendiendo caro: eso es ir en **largo**. La venta en
+**corto** es al revés: vendes primero y recompras después. Si el precio bajó, recompras más barato
+y te quedas con la diferencia. Sirve para ganar cuando el mercado cae.
+
+En la app:
+  - Solo se puede en **perpetuos** (los símbolos que terminan en `:USDT`). En spot no se vende lo
+    que no se tiene.
+  - Siempre a **1x**, sin apalancamiento: la posición nunca vale más que el dinero del agente.
+  - Lo decide la estrategia: cada una dice si opera en compra o en venta en corto (ver 1.7).
+  - El stop loss queda **por encima** de la entrada y el take profit **por debajo** (el espejo de
+    una compra). Las mismas reglas de siempre: 1 % de riesgo y riesgo/beneficio de 2:1.
+  - En la app la verás como "Venta en corto" en las señales y "Corto" en las posiciones.
+
+  Ejemplo: un agente con 10.000 USDT entra en corto en un perpetuo a 100, con un ATR de 10 (el
+  precio se mueve unos 10 por vela).
+    Stop loss   = 100 + 1,5 × 10 = 115   (si sube hasta ahí, se cierra con pérdida)
+    Take profit = 100 − 3 × 10   = 70    (si baja hasta ahí, se cierra con ganancia)
+    Riesgo 1 %  = 100 USDT → tamaño = 100 ÷ (115 − 100) = 6,67 unidades (667 USDT de posición)
+    Si llega al take profit: gana 6,67 × (100 − 70) = 200 USDT (2 % del capital).
+    Si llega al stop loss:   pierde 6,67 × (115 − 100) = 100 USDT (el 1 %, nada más).
+
+  Ojo: en un corto la pérdida crece si el precio sube, y el precio puede subir mucho. Por eso el
+  stop loss es obligatorio (en dinero real queda puesto en el exchange).
 ---
 1.4 ¿Qué es un Timeframe?
 
@@ -167,7 +195,15 @@ para esa estrategia, sin ruido. Los periodos (RSI de 14, EMA de 20/50/200…) so
   "atr": true
     → ATR (Average True Range): mide cuánto se mueve el precio en promedio por vela. Es la volatilidad.
       Si BTC tiene ATR de 500, significa que en promedio se mueve $500 por vela.
-      Se usa principalmente para calcular el Stop Loss.
+      Se usa principalmente para calcular el Stop Loss y el Take Profit (ver 3.3).
+      Viene con "ATR %" (atr_pct): el ATR como % del precio. Un ATR de 500 en un BTC de 50.000 es
+      1 %. Sirve para comparar activos de precios muy distintos y para no operar un mercado tan
+      quieto que la comisión se comería el recorrido.
+
+  Distancia a la EMA 20 en ATRs (dist_ema20_atr)
+    → qué tan lejos está el cierre de la EMA 20, medido en ATRs. +2 = dos ATR por encima (el
+      precio ya se estiró); 0 = justo en la media; −1 = un ATR por debajo. Las estrategias
+      nuevas la usan para entrar cuando el precio vuelve cerca de la media, no cuando ya corrió.
 
   "bbands": true
     → Bollinger Bands: tres líneas alrededor del precio (banda superior, media e inferior).
@@ -203,6 +239,17 @@ la tendencia                   vender arriba
 Crítico: Una estrategia de tendencia aplicada en mercado lateral pierde dinero. El sistema detecta esto automáticamente y cancela
   la operación si no coincide.
 
+Cómo lo decide la app (desde diciembre de 2026), en cada vela cerrada:
+  - Tendencia alcista: la media de 50 velas (EMA 50) subió al menos medio ATR en las últimas 10
+    velas, el precio está por encima de la media de 200 y los últimos máximos y mínimos no van
+    bajando.
+  - Tendencia bajista: el espejo (la EMA 50 baja, el precio está bajo la EMA 200 y los máximos y
+    mínimos no van subiendo).
+  - Lateral: todo lo demás.
+  Antes solo miraba los dos últimos máximos y mínimos, y a veces decía "alcista" con las medias
+  claramente en orden bajista: era ruido. Con la regla nueva esas contradicciones desaparecieron
+  en los datos guardados.
+
 ---
 1.7 ¿Qué es una Estrategia?
 
@@ -211,7 +258,9 @@ Es un conjunto de reglas que definen cuándo entrar y salir del mercado. Ejemplo
 - Trend-following: "Compra cuando EMA(20) cruza EMA(50) hacia arriba Y el RSI < 60 Y el volumen es 1.5x el promedio"
 - Mean-reversion: "Compra cuando el precio toca la banda inferior de Bollinger Y el RSI < 30"
 
-Cada estrategia funciona mejor en un régimen específico.
+Cada estrategia funciona mejor en un régimen específico, y dice en qué **dirección** opera: en
+compra (largo) o en venta en corto (solo perpetuos, ver 1.3.2). Una de tendencia alcista compra;
+una de tendencia bajista vende en corto.
 
 ---
 1.8 ¿Qué es un Agente (antes "Bot")?
@@ -234,7 +283,8 @@ estrategia EMA Trend Follower y el conjunto Tendencia, con 10.000 USDT simulados
 máximo el 1 % del capital por operación.
 
 Mientras un agente está activo, el sistema descarga solo las velas de su símbolo y calcula sus
-indicadores. Si no hay ningún agente activo, no se descarga nada.
+indicadores. Si no hay ningún agente activo, no se descarga nada. Si el sistema estuvo apagado un
+rato, al volver trae las velas que faltan (antes traía solo 3 y quedaban huecos).
 
 (En el código y en la API se sigue llamando "bot". La "IA" es el modelo de lenguaje que el agente
 consulta para confirmar cada operación.)
@@ -255,6 +305,9 @@ Cuando el agente analiza el mercado y sus reglas se cumplen, genera una señal:
 
 Una señal NO ejecuta nada por sí sola. Primero pasa por filtros.
 
+Una señal "sell" con el stop loss por encima de la entrada es una **venta en corto** (abre un
+corto en un perpetuo); en la app se lee "Venta en corto".
+
 ---
 1.10 ¿Qué es el Ratio Riesgo/Recompensa (R/R)?
 
@@ -264,6 +317,8 @@ Riesgo   = Entrada − Stop Loss   = $95,500 − $94,000 = $1,500
 Ganancia = Take Profit − Entrada = $98,500 − $95,500 = $3,000
 
 R/R = Ganancia / Riesgo = $3,000 / $1,500 = 2:1
+
+En una venta en corto es el espejo: riesgo = stop loss − entrada; ganancia = entrada − take profit.
 
 Regla de oro del sistema: si R/R < 2:1, la señal se RECHAZA automáticamente.
 
@@ -304,12 +359,13 @@ Una orden es la instrucción real al exchange para comprar o vender:
 - Fill: La confirmación de que una orden se ejecutó, con el precio real y la comisión cobrada. Una orden puede tener varios fills
   (ejecución parcial).
 - Position: El estado actual de lo que tienes abierto. Si compraste 0.05 BTC y no lo has vendido, tienes una posición abierta de
-0.05 BTC.
+0.05 BTC (un largo). Si vendiste en corto 0.05 BTC en un perpetuo, la posición es un corto de 0.05 BTC: la app lo
+muestra con la etiqueta "Corto".
 
 1.14 ¿Cómo se mide si un agente funciona?
 
 La pestaña "Rendimiento" de cada agente cuenta sus operaciones cerradas: una operación va desde
-que compra hasta que vuelve a quedar sin posición.
+que abre una posición (compra, o venta en corto) hasta que vuelve a quedar sin ella.
 
 - % de operaciones ganadoras (win rate): 6 de 10 ganadoras = 60 %.
 - R/R real: ganancia media / pérdida media. Si ganas en promedio $200 y pierdes $100, es 2 : 1,
@@ -345,12 +401,14 @@ Ahora conectemos todo en una secuencia lógica:
 │           ▼                                                     │
 │  3. AI AGENT (LLM multi-provider)                               │
 │     ──────────────────────────────                              │
-│     Recibe: features + estrategia + cuenta                      │
+│     Recibe: features + estrategia + cuenta + últimas velas      │
 │     Aplica Prompt Maestro:                                      │
-│       ① ¿Régimen coincide con estrategia?  → SÍ ✓              │
-│       ② ¿Todas las reglas se cumplen?      → SÍ ✓              │
-│       ③ Calcula posición: $100/($95500-$94000) = 0.066 BTC     │
-│       ④ ¿R/R >= 2:1?                       → SÍ ✓ (2.0)       │
+│       ① ¿Régimen coincide con estrategia?  → SÍ ✓               │
+│       ② ¿Todas las reglas se cumplen?      → SÍ ✓               │
+│       ③ Python: entrada $95,500, SL y TP con el ATR             │
+│         posición: $100/($95500-$94000) = 0.066 BTC              │
+│       ④ ¿R/R >= 2:1?                       → SÍ ✓ (2.0)         │
+│       ⑤ La IA revisa: ¿alguna alarma?      → NO, aprueba        │
 │     Salida: APROBADA                                            │
 │           │                                                     │
 │           ▼                                                     │
@@ -382,7 +440,10 @@ Ahora conectemos todo en una secuencia lógica:
 │                                                                 │
 └─────────────────────────────────────────────────────────────────┘
 
-Cómo es hoy en la app (octubre 2026):
+Cómo es hoy en la app (diciembre 2026):
+  - En el paso 3 la IA ya no pone precios: la entrada, el stop loss, el take profit y el tamaño los
+    calcula el sistema con el ATR, y la IA solo puede vetar la operación (ver 3.3). Si la
+    estrategia es de venta en corto, el paso 5 abre un corto en un perpetuo.
   - Los pasos 4 y 5 dependen del modo del agente (ver 3.6): en Manual tú creas la orden; en
     Con aprobación la apruebas tú (en la app o en Telegram); en Automático sale sola.
   - Cuando la posición la abre una señal aprobada, queda protegida. En live el stop loss se deja
@@ -512,7 +573,9 @@ Cómo usarlo:
 1. Filtra por clase (metales, materias primas…) si quieres.
 2. Elige un mercado alcista con fuerza alta y pulsa "Crear agente": el asistente se abre con ese
    mercado elegido. Para metales y TradFi hay una estrategia pensada para ellos: "Tendencia Metales" (4h).
-3. Los mercados bajistas dicen "Solo observación": la app solo abre compras.
+3. Los mercados bajistas de spot dicen "Solo observación": en spot solo se compra. Un perpetuo
+   bajista sí ofrece "Crear agente" (se opera con una estrategia de venta en corto) y sube en la
+   lista: en los perpetuos la tabla ordena por la fuerza de la tendencia, sea alcista o bajista.
 
 Los datos se actualizan solos una vez al día. Un administrador puede pulsar "Actualizar datos"
 para traerlos en el momento (tarda unos segundos por mercado la primera vez).
@@ -539,10 +602,11 @@ Cómo se usa:
    mercado y la estrategia ya elegidos; solo te falta revisar y confirmar.
 3. Todos los demás (socios e inversores) ven la última recomendación, sin los botones.
 
-Las reglas no las pone la IA: el sistema solo le deja elegir mercados alcistas o laterales (la
-app solo abre compras) y estrategias que operan en ese tipo de mercado. Si la IA sugiere algo
-fuera de eso (un mercado bajista, una estrategia que no existe o una de tendencia en un mercado
-lateral), esa sugerencia se descarta antes de mostrarse. Cada pedido queda guardado, con lo que
+Las reglas no las pone la IA: el sistema solo le deja elegir mercados alcistas o laterales, o
+bajistas si son perpetuos (ahí se vende en corto), y estrategias que operan en ese tipo de
+mercado. Si la IA sugiere algo fuera de eso (un mercado bajista de spot, una venta en corto en
+spot, una estrategia que no existe o una de tendencia en un mercado lateral), esa sugerencia se
+descarta antes de mostrarse. Cada pedido queda guardado, con lo que
 vio la IA y qué modelo respondió.
 
 Ejemplo: el oro sale alcista con fuerza 29, +0,8 % en 24 h y 2.000 millones de volumen. La IA lo
@@ -637,7 +701,9 @@ Cómo entra tu dinero a un agente:
      de su página. Administración → Fondo → "Resumen del fondo" muestra el capital de todos a la
      vez y lleva a la pestaña "Fondo" de cada uno.
   2. El dinero entra en la próxima LIQUIDACIÓN del agente. La liquidación se hace con el agente en
-     pausa y sin operaciones abiertas, para que su saldo sea exacto (no un estimado).
+     pausa y sin operaciones abiertas (ni compras ni ventas en corto), para que su saldo sea exacto
+     (no un estimado). Una venta en corto abierta no aumenta el capital del agente: el dinero de
+     esa venta se debe hasta que se recompra.
   3. Con tu dinero se compran unidades al valor de ese momento.
 
   Ejemplo: el agente tiene 1.500 USDT y 1.500 unidades (cada una vale 1). Gana 300 → tiene 1.800
@@ -756,7 +822,7 @@ Una estrategia es el conjunto de reglas que define cuándo el sistema debe consi
 Cada estrategia tiene:
 
 - strategy_type: el "estilo" de trading
-  · trend_following  → sigue la tendencia. Solo opera si el mercado hace máximos más altos (HH/HL).
+  · trend_following  → sigue la tendencia. Solo opera en tendencia alcista o bajista (ver 1.6).
   · mean_reversion   → apuesta a que el precio volverá a su promedio. Solo opera en mercado lateral.
 
 - regime_required: el régimen de mercado que debe existir para activarse
@@ -773,6 +839,26 @@ Cada estrategia tiene:
 
 - risk_pct: porcentaje del capital a arriesgar por operación (default: 0.01 = 1%)
 
+- direction: "long" (compra) o "short" (venta en corto, solo perpetuos). Si no se escribe, una
+  estrategia de tendencia bajista es en corto y las demás son de compra. Una de compra no puede
+  pedir tendencia bajista, ni una en corto tendencia alcista.
+
+- sl_atr / tp_atr: a cuántos ATR de la entrada van el stop loss y el take profit (1,5 y 3 por
+  defecto, que da 2:1). Con tp_target = "bb_mid" el take profit es la banda media de Bollinger
+  (para las de reversión: el precio vuelve a su promedio). Estos niveles los usan igual el agente
+  y el backtesting.
+
+  En la página Estrategias, la columna "Dirección" dice "Compra" o "Venta en corto". Por ahora la
+  dirección y los niveles se definen por API o en el seed, no en el formulario.
+
+Estrategias nuevas (diciembre de 2026; las versiones viejas siguen para los agentes que las usan):
+  · EMA Trend Follower 3.0.0 — compra en tendencia alcista (4h) cuando el precio vuelve cerca de la
+    EMA 20, con RSI entre 40 y 60 y un mercado que se mueve lo suficiente.
+  · Bearish EMA Follower 2.0.0 — el espejo: vende en corto en tendencia bajista (4h) cuando el
+    precio rebota cerca de la EMA 20. Solo en perpetuos.
+  · Bollinger Band Reversion 1.2.0 — compra la sobreventa en un mercado lateral (1h) con el take
+    profit en la banda media; si la banda media está tan cerca que no da 2:1, no opera.
+
 Regla de coherencia (se valida automáticamente):
   trend_following + sideways → RECHAZADO (una estrategia de tendencia no opera en lateral)
   mean_reversion + trend_up  → RECHAZADO (una estrategia de reversión no opera en tendencia)
@@ -784,14 +870,20 @@ Explorar → Backtesting (o "Probar en el pasado" en el detalle de una estrategi
 
   1. Elige la estrategia, el símbolo, el timeframe y cuánta historia (500 a 3.000 velas).
   2. La app trae esa historia del exchange (no la guarda), calcula los indicadores y recorre
-     las velas: cuando una cumple el régimen y todas las reglas, "compra" al abrir la
-     siguiente, con stop loss a 1,5 × ATR y take profit a 3 × ATR (2:1), arriesgando el 1 %.
+     las velas: cuando una cumple el régimen y todas las reglas, entra al abrir la siguiente
+     (compra, o venta en corto si la estrategia es en corto y el símbolo es un perpetuo), con el
+     stop loss y el take profit de la estrategia (1,5 × ATR y 3 × ATR por defecto, 2:1),
+     arriesgando el 1 %. Si los niveles no dan 2:1, esa entrada no se cuenta (el agente también la
+     rechazaría). Es el mismo cálculo que usa el agente.
   3. Ves el resultado contra "comprar y mantener", el % de operaciones ganadoras, el R/R real,
      el profit factor, la caída máxima y cada operación simulada.
 
   Ejemplo: con 10.000 USDT, una entrada a 100 con ATR 10 pone el SL en 85 y el TP en 130. El
   riesgo es 100 USDT (1 %), así que compra 100 / 15 = 6,67 unidades. Si llega al TP gana
-  6,67 × 30 = 200 USDT (2 : 1).
+  6,67 × 30 = 200 USDT (2 : 1). En corto sería SL 115 y TP 70 (ver 1.3.2).
+
+  La tabla de operaciones tiene la columna "Lado" (Largo o Corto). Una estrategia en corto solo
+  se puede probar sobre un perpetuo (por ejemplo BTC/USDT:USDT); sobre spot la app lo avisa.
 
   Es una prueba SIN la IA: mide si las reglas tienen ventaja, no lo que decidiría el agente.
   Con menos de 30 operaciones el resultado puede ser suerte, y un buen pasado no garantiza el
@@ -807,8 +899,12 @@ Un dataset es un recorte de datos históricos (velas + features) para backtestin
 ---
 3.3 Módulo 6 — AI Agent (la IA que decide)
 
-La IA es el motor de decisión del sistema. Recibe una combinación de símbolo + timeframe + estrategia + cuenta y
+La IA es el último filtro del sistema. Recibe una combinación de símbolo + timeframe + estrategia + cuenta y
 devuelve un veredicto: APROBADA o RECHAZADA. Solo ve los indicadores del conjunto del agente.
+
+Desde diciembre de 2026 la IA ya no calcula precios: el sistema calcula la entrada, el stop loss,
+el take profit y el tamaño con reglas fijas, y la IA solo puede **vetar** la operación si ve una
+alarma concreta. Así lo que hace el agente es lo mismo que mide el backtesting.
 
 No tiene una página propia: se usa desde el detalle de cada agente con el botón "Analizar ahora"
 (ver 3.4), o sola en cada vela cerrada para los agentes en modo Con aprobación o Automático
@@ -842,41 +938,48 @@ Internamente aplica el Prompt Maestro con 4 fases en secuencia:
 
   Si las reglas pasaron pero RSI actual = 72 → RECHAZADA ("rsi_14 lt 60 (actual: 72.00)")
 
-  FASE 3 — LLM calcula Entry / Stop Loss / Take Profit
-  ─────────────────────────────────────────────────────
-  El agente llama al LLM configurado con el precio actual y el ATR.
-  El LLM sugiere los niveles y Python ejecuta la fórmula de posición:
+  FASE 3 — El sistema calcula la operación y el R/R (sin IA)
+  ──────────────────────────────────────────────────────────
+  La entrada es el último cierre. El stop loss y el take profit salen del ATR, con las distancias
+  que fija la estrategia (1,5 y 3 ATR por defecto), hacia arriba o hacia abajo según sea compra o
+  venta en corto. El tamaño sale de la regla del 1 %:
 
     position_size = (capital × risk_pct) / |entry − stop_loss|
 
-  Ejemplo real:
+  Ejemplo real (compra, ATR = 833):
     Capital:      $10,000
     risk_pct:     1% (0.01)
-    Entry:        $95,500
-    Stop Loss:    $94,250  (entry - ATR × 1.5)
+    Entry:        $95,500  (último cierre)
+    Stop Loss:    $94,250  (entry − ATR × 1.5)
     Take Profit:  $98,000  (entry + ATR × 3.0)
 
     position_size = ($10,000 × 0.01) / |$95,500 − $94,250|
                   = $100 / $1,250
                   = 0.08 BTC
 
-  Antes de calcular, Python revisa que los niveles de la IA tengan sentido. Si no, RECHAZADA:
-    - En una compra el stop loss va por debajo de la entrada y el take profit por encima (en una
-      venta, al revés). Si quedan del mismo lado → "Los niveles de la IA no son coherentes".
-    - La entrada no puede alejarse del precio actual más de 1 ATR (si el conjunto no calcula
-      ATR, más de 2 % del precio) → "La entrada que propuso la IA está demasiado lejos del
-      precio actual". Así la IA no puede inventar un precio.
-    - El riesgo usado nunca pasa del 1 %, aunque la estrategia o el agente pidan más.
+    rr_ratio = ($98,000 − $95,500) / ($95,500 − $94,250) = $2,500 / $1,250 = 2.0 ✓
 
-  FASE 4 — Filtro Ratio R/R
-  ──────────────────────────
-  Calcula: rr_ratio = (take_profit - entry) / (entry - stop_loss)
-  Si rr_ratio < 2.0 (configurable con AGENT_MIN_RR_RATIO) → RECHAZADA.
+  Si el R/R no llega a 2:1 (configurable con AGENT_MIN_RR_RATIO) → RECHAZADA, sin consultar a la
+  IA (no se gasta una llamada en algo que no cumple). Si no se pueden calcular los niveles (falta
+  el ATR, o el take profit en la banda media quedaría del lado equivocado) → RECHAZADA. El riesgo
+  nunca pasa del 1 %, y la posición nunca vale más que el capital (1x).
 
-  Con los datos del ejemplo:
-    rr_ratio = ($98,000 - $95,500) / ($95,500 - $94,250) = $2,500 / $1,250 = 2.0 ✓
+  FASE 4 — La IA revisa y puede vetar
+  ────────────────────────────────────
+  La IA recibe la operación ya calculada (dirección, entrada, stop loss, take profit, R/R y
+  tamaño), los indicadores y las últimas 20 velas. Aprueba por defecto y solo rechaza si ve una de
+  estas alarmas concretas:
+    1. Una vela grande en contra de la operación entre las 3 últimas (agotamiento).
+    2. Poco recorrido: en una compra, el precio está a menos de medio ATR del máximo de las
+       últimas 20 velas (en un corto, del mínimo).
+    3. Una divergencia clara del RSI en contra.
+    4. Volumen anormal (más de 3 veces lo normal) en una vela que fue en contra.
+    5. El stop loss queda dentro del ruido normal: las velas recientes son más grandes que la
+       distancia al stop loss.
+  No rechaza por "indicadores mixtos" ni por cautela general: esa incertidumbre ya la cubren el
+  stop loss y la regla del 1 %. Si la IA devuelve precios, se ignoran.
 
-  → APROBADA
+  → APROBADA (o RECHAZADA con la razón que dio la IA)
 
 Varias IAs que se turnan
 ────────────────────────
@@ -954,7 +1057,9 @@ Cómo crear un agente ("Crear agente" en el inicio, "Crear agente sandbox" en Ag
 
   Paso 2 — ¿Cómo opera?
     Eliges la estrategia. Debajo aparecen solo los conjuntos de indicadores que le sirven, con el
-    recomendado ya marcado. El timeframe y el riesgo vienen de la estrategia.
+    recomendado ya marcado. El timeframe y el riesgo vienen de la estrategia. Las estrategias en
+    corto llevan la etiqueta "Venta en corto · perpetuos": solo sirven si en el paso 1 elegiste un
+    perpetuo (por ejemplo BTC/USDT:USDT).
 
   Paso 3 — ¿Con qué dinero?
     Agente real: se explica que opera con la billetera de Binance y que el dinero se le asigna
@@ -970,8 +1075,8 @@ Cómo crear un agente ("Crear agente" en el inicio, "Crear agente sandbox" en Ag
     inmediato.
 
 Ejemplo con números: agente demo con 10.000 USDT y estrategia con riesgo de 1 % → cada
-operación puede perder como máximo 100 USDT. Si la IA propone entrada en 95.500 y stop loss en
-94.250, el tamaño de la posición es 100 / 1.250 = 0,08 BTC.
+operación puede perder como máximo 100 USDT. Si la entrada es 95.500 y el stop loss que calcula
+el sistema con el ATR queda en 94.250, el tamaño de la posición es 100 / 1.250 = 0,08 BTC.
 
 La página de cada agente:
   - Arriba: nombre (se puede cambiar), estado, modo, botones Iniciar / Pausar / Detener y
@@ -985,10 +1090,13 @@ La página de cada agente:
     1 % a 0,5 %". Cuando el cambio lo hizo la app sola, dice "Sistema": por ejemplo, si el agente
     llegó a su pérdida máxima permitida y se detuvo por error, o si se pausó porque se desactivó
     la cuenta de su dueño.
-  - Nueva orden: en una compra a mercado puedes poner stop loss y take profit; la app cierra la
-    posición sola si el precio llega a alguno (en live, el stop loss queda en el exchange). Con
-    los dos, el take profit debe estar al menos el doble de lejos que el stop loss, la misma
-    regla 2:1 que usa la IA. Ejemplo: compras a 100 con SL 95 → el TP debe ser 110 o más.
+  - Nueva orden: en una orden a mercado que abre posición (una compra, o una venta en corto en un
+    perpetuo) puedes poner stop loss y take profit; la app cierra la posición sola si el precio
+    llega a alguno (en live, el stop loss queda en el exchange). Con los dos, el take profit debe
+    estar al menos el doble de lejos que el stop loss, la misma regla 2:1 del agente. Ejemplo:
+    compras a 100 con SL 95 → el TP debe ser 110 o más; en corto a 100 con SL 105 → el TP debe
+    ser 90 o menos. Una orden no puede pasar la posición al otro lado (de largo a corto): primero
+    se cierra y después se abre la otra.
   - Las órdenes live que siguen abiertas (una límite que no se ha ejecutado, por ejemplo) se
     pueden cancelar con "Cancelar". Lo que ya se ejecutó se mantiene.
   - Mercado: un gráfico del precio de cierre (con líneas de la entrada, el stop loss y el take
@@ -997,7 +1105,9 @@ La página de cada agente:
     IA lee de cada vela (RSI, EMA, MACD, régimen…). Puedes elegir cuántas velas ver (50 a 500).
     Mientras el agente está activo, los datos se actualizan solos. "Actualizar datos" los trae
     en ese momento (las últimas 500 velas del exchange y sus indicadores), también con el agente
-    detenido; se puede usar hasta 3 veces por minuto.
+    detenido; se puede usar hasta 3 veces por minuto. Úsalo una vez en los agentes creados antes
+    de diciembre de 2026: rellena las velas que faltaban y recalcula el régimen con la regla nueva.
+  - Posiciones: cada posición dice "Largo" o "Corto" y la cantidad.
 
 "Analizar ahora" le pide a la IA que evalúe el mercado en ese momento. El resultado queda guardado
 como señal (aprobada o rechazada) y se abre su detalle con los filtros que pasó o no pasó, y
@@ -1028,7 +1138,10 @@ Reglas que el sistema hace cumplir al crear un agente:
     el asistente lo avisa en el paso "Con qué dinero" con un enlace a Billetera; ahí pulsas
     "Sincronizar ahora" y vuelves a intentarlo.
   - El tipo (real o demo) no se cambia después.
-  - El conjunto de indicadores tiene que calcular todo lo que pide la estrategia.
+  - El conjunto de indicadores tiene que calcular todo lo que pide la estrategia, incluido el ATR
+    (lo usa el stop loss) y la banda media de Bollinger si el take profit apunta a ella.
+  - Una estrategia de venta en corto solo se puede usar con un perpetuo (por ejemplo
+    BTC/USDT:USDT); con un símbolo spot la app no deja crear el agente.
   - Nunca más del 1 % del capital por operación.
 
 Cada persona solo ve y opera sus propios agentes. El nombre y el modo de ejecución se pueden
@@ -1039,8 +1152,9 @@ Señales y cómo se generan:
 
   1. El agente consulta a la IA (M6) con su contexto:
      símbolo + timeframe + estrategia + cuenta + conjunto de indicadores
-  2. La IA aplica el Prompt Maestro (4 fases: régimen → reglas → LLM → R/R)
-  3. Si APROBADA → la señal tiene acción BUY o SELL + entry, SL, TP, position_size, rr_ratio
+  2. Se aplica el Prompt Maestro (4 fases: régimen → reglas → niveles y R/R → veto de la IA)
+  3. Si APROBADA → la señal tiene acción BUY (compra) o SELL (venta en corto) + entry, SL, TP,
+     position_size, rr_ratio
   4. Si RECHAZADA → la señal tiene acción HOLD, approved=False
   5. TODAS las señales se guardan, incluidas las rechazadas (trazabilidad completa)
 
@@ -1048,13 +1162,17 @@ Cuándo se generan:
   - Agente en modo Manual: solo cuando pulsas "Analizar ahora".
   - Agente en modo Con aprobación o Automático: solas, una por cada vela que cierra (ver 3.6).
 
-¿Cómo se infiere BUY vs SELL?
+¿BUY o SELL? Lo decide la estrategia (desde diciembre de 2026):
 
-  entry > stop_loss → BUY  (compra: ganas si el precio sube)
-  entry < stop_loss → SELL (venta)
+  Estrategia de compra (largo)          → BUY: ganas si el precio sube. SL abajo, TP arriba.
+  Estrategia de venta en corto (corto)  → SELL: ganas si el precio baja. SL arriba, TP abajo.
+                                          Solo en perpetuos; en la app dice "Venta en corto".
 
-  Ojo: la app opera en spot, sin ventas en corto. Una señal SELL que se ejecuta vende lo que el
-  agente tiene comprado (cierra la posición); si no tiene nada, no se ejecuta.
+  Si el agente ya tiene abierta la posición contraria, la señal la cierra en vez de abrir otra:
+  con una compra abierta, una SELL la vende; con un corto abierto, una BUY lo recompra. Si ya
+  tiene una posición en la misma dirección, no suma otra.
+
+  Telegram y el correo también lo dicen: "Venta en corto por aprobar".
 
 features_hash:
 
@@ -1101,11 +1219,15 @@ Ciclo de vida de una orden (máquina de estados):
 ¿Qué es una Posición?
 
   Una posición es el estado actual de lo que tienes abierto en un símbolo:
-  - qty:          cuánto tienes (ej: 0.08 BTC)
+  - qty:          cuánto tienes (ej: 0.08 BTC). En un corto el número es negativo (−0.08 BTC):
+                  debes esas unidades. La app lo muestra como "Corto" y la cantidad sin el signo
   - avg_price:    precio promedio de compra (Weighted Average Price)
   - realized_pnl: ganancia/pérdida acumulada de operaciones ya cerradas
 
   Si tienes 0 qty → posición cerrada (flat).
+
+  En spot nunca hay cortos: no puedes vender más de lo que tienes. En un perpetuo, vender sin
+  posición abre un corto, y comprar con un corto abierto lo cierra.
 
 ¿Cómo se calcula el avg_price (precio promedio)?
 
@@ -1208,8 +1330,11 @@ Qué revisa el sistema justo al aprobar (ejemplo con números)
                        no se ejecutó": el precio se movió y la operación ya no cumple el
                        riesgo/beneficio mínimo de 2:1.
 
-  Tampoco se ejecuta si el precio ya está por debajo del stop loss o por encima del take profit,
-  ni si el agente ya tiene una posición abierta (no se suman compras sobre compras).
+  Tampoco se ejecuta si el precio ya está por debajo del stop loss o por encima del take profit
+  (en un corto, al revés), ni si el agente ya tiene una posición abierta en la misma dirección
+  (no se suman compras sobre compras). En una venta en corto la cuenta es el espejo: entrada
+  $100, SL $105, TP $85; si al aprobar el precio está en $99, el riesgo es 105 − 99 = 6 y la
+  ganancia 99 − 85 = 14 (2,33:1, cumple).
 
 Cuánto tiempo tienes para aprobar ("Minutos para aprobar")
   1. Abre el agente y ve a la pestaña Configuración.
@@ -1249,18 +1374,18 @@ Las protecciones (se aplican a toda orden: manual, aprobada o automática)
     (en live, el stop loss que ya está puesto en el exchange sí se ejecuta).
   - No hay un interruptor aparte para lo real: los agentes reales y los demo funcionan a la
     vez. El único freno general es el interruptor de arriba, que detiene a todos.
-  - Máximo por orden: una compra no puede valer más de un tope (por defecto $10.000; cada agente
-    puede fijar uno menor). Si lo supera: "La orden supera el valor máximo permitido por
+  - Máximo por orden: una orden que abre posición (una compra o una venta en corto) no puede
+    valer más de un tope (por defecto $10.000; cada agente puede fijar uno menor). Si lo supera: "La orden supera el valor máximo permitido por
     operación".
   - Pérdida máxima del agente: si el agente tiene configurado un drawdown máximo y lo alcanza,
     pasa a estado Error y deja de abrir operaciones hasta que lo revises.
-  - Las ventas para cerrar o reducir una posición no se frenan por el máximo por orden ni por
-    la pérdida máxima: reducir riesgo siempre se puede.
+  - Las órdenes para cerrar o reducir una posición (vender un largo o recomprar un corto) no se
+    frenan por el máximo por orden ni por la pérdida máxima: reducir riesgo siempre se puede.
   - Stop loss y take profit automáticos: cuando la posición la abre una señal, se cierra sola
     al tocar uno de los dos niveles, aunque el agente esté pausado o detenido. En Posiciones
     verás "Protección automática: SL … · TP …". Cómo funciona depende del modo:
-      · Live: el stop loss queda puesto en el exchange como una orden de venta que se activa
-        sola al llegar al nivel. Protege aunque la app o el servidor estén apagados. En
+      · Live: el stop loss queda puesto en el exchange como una orden que se activa sola al
+        llegar al nivel (de venta en un largo, de compra en un corto). Protege aunque la app o el servidor estén apagados. En
         Posiciones verás además "El stop loss está como orden en el exchange.". El take profit
         no queda en el exchange: el sistema revisa el precio cada minuto y vende cuando la vela
         lo toca.
@@ -1268,8 +1393,9 @@ Las protecciones (se aplican a toda orden: manual, aprobada o automática)
         asume lo peor (el stop loss).
     Si el exchange no admite el stop loss como orden, la posición sigue protegida igual que en
     paper: el sistema revisa el stop loss cada minuto.
-  - Para no vender dos veces: antes de cualquier otra venta de esa posición (el take profit, una
-    venta manual o una señal de venta) el sistema retira el stop loss del exchange. Si no puede
+  - Para no cerrar dos veces: antes de cualquier otra orden que cierre o reduzca esa posición (el
+    take profit, una orden manual o una señal contraria) el sistema retira el stop loss del
+    exchange. Si no puede
     retirarlo (por ejemplo, porque ya se ejecutó), no vende y te dice: "El stop loss de esta
     posición está en el exchange y no se pudo cancelar (puede que ya se haya ejecutado). Espera
     unos minutos a que se sincronice."
@@ -1374,6 +1500,39 @@ Con esos datos se pueden calcular:
 
 Una estrategia es confiable cuando estos números se mantienen estables durante
 al menos 3-6 meses en modo paper (simulado) antes de arriesgar capital real.
+
+4.2.1 Por qué las primeras pruebas no hicieron operaciones (diciembre de 2026)
+──────────────────────────────────────────────────────────────────────────────
+El 9 de diciembre de 2026 se revisó la base de datos: los agentes habían generado 87 señales y
+ninguna se aprobó. 64 se rechazaron porque el mercado no estaba en el régimen que pedía la
+estrategia y 23 porque no se cumplían sus reglas. Ninguna llegó a la IA y no hubo ni una orden.
+
+¿Por qué? El mercado cayó fuerte en ese tiempo: Bitcoin pasó de 74.395 a 49.624 USDT (−33 %),
+UNI cayó 42 % y el oro 13,5 %. Las estrategias de tendencia solo sabían comprar, y para comprar
+pedían que las medias estuvieran en orden alcista (EMA 20 > EMA 50 > EMA 200). En las 345 velas
+de 1h de Bitcoin y las 321 de 4h del oro no hubo ni una así. El sistema hizo bien en no comprar:
+comprar en una caída así habría perdido dinero.
+
+Lo que se cambió para poder operar también cuando el mercado baja:
+  1. Venta en corto en perpetuos (ver 1.3.2) y una estrategia que la usa (Bearish EMA Follower 2.0.0).
+  2. Un detector de régimen más fiable (ver 1.6): el anterior a veces decía "alcista" en plena caída.
+  3. Velas completas: faltaba cerca del 18 % de las velas de 1h porque, tras un apagón, el sistema
+     solo traía 3. Ahora trae las que faltan.
+  4. El stop loss y el take profit los calcula el sistema con el ATR (igual que el backtesting) y
+     la IA solo veta con alarmas concretas (ver 3.3).
+
+En un backtest rápido con los datos guardados (pocas velas, mercado en caída), la única estrategia
+con resultado positivo fue la de venta en corto (19 operaciones en total entre Bitcoin, UNI y oro;
+profit factor entre 1,2 y 4,1). Las de compra perdieron un poco o no operaron. Son muy pocas
+operaciones para sacar conclusiones: no prueban que haya edge.
+
+Qué falta antes de confiar en esto (lo hace el super admin o el equipo técnico):
+  1. Aplicar el cambio de base de datos que permite guardar posiciones en corto.
+  2. Cargar los perpetuos cripto y las estrategias nuevas (seeds).
+  3. Pulsar "Actualizar datos" en cada agente existente.
+  4. Backtests con 1.000 velas en 1h y 4h sobre BTC, ETH y SOL perpetuos y oro.
+  5. Agentes demo en Automático durante semanas antes de pasar a sandbox o a dinero real. Los
+     cortos todavía no se han probado en la testnet de Binance.
 
 4.3 Capital inicial — ¿cuánto se necesita?
 ────────────────────────────────────────────

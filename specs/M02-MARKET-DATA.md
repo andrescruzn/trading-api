@@ -14,7 +14,7 @@
 | Lo usan | [M3](M03-FEATURE-ENGINEERING.md), [M5](M05-STRATEGIES.md), [M6](M06-AI-AGENT.md), [M7](M07-BOTS-SIGNALS.md), [M8](M08-ORDERS-EXECUTION.md) y el scheduler (que además corre el ciclo de ejecución de [M7](M07-BOTS-SIGNALS.md)/[M8](M08-ORDERS-EXECUTION.md)) |
 | Prefijo API | `/api/exchanges`, `/api/symbols`, `/api/timeframes`, `/api/candles`, `/api/explorer` |
 | Frontend | `frontend/src/modules/market` |
-| Última revisión | 2026-11-26 (datos de 24 h en vivo en el explorador) |
+| Última revisión | 2026-12-09 (descarga de las velas que faltan tras una caída, perpetuos cripto para los cortos, ranking de perpetuos por fuerza sin signo) |
 
 ## Descripción
 
@@ -22,7 +22,7 @@
 
 **Qué hace:**
 - Opera con **un solo exchange: Binance** (desde el 2026-10-26). La tabla `exchanges` se conserva con esa fila; los demás quedaron desactivados y ya no se crean ni se editan exchanges.
-- Registra los **símbolos** de Binance como BTC/USDT o ETH/USDT, y también **perpetuos TradFi** de Binance que siguen el precio del oro, la plata, el petróleo, el gas, el cobre, ETFs (SPY, QQQ) y acciones (NVDA, TSLA, AAPL): `XAU/USDT:USDT`.
+- Registra los **símbolos** de Binance como BTC/USDT o ETH/USDT, y también **perpetuos TradFi** de Binance que siguen el precio del oro, la plata, el petróleo, el gas, el cobre, ETFs (SPY, QQQ) y acciones (NVDA, TSLA, AAPL): `XAU/USDT:USDT`. Desde el 2026-12-09 también los **perpetuos cripto** `BTC/USDT:USDT`, `ETH/USDT:USDT` y `SOL/USDT:USDT`: la venta en corto ([M8](M08-ORDERS-EXECUTION.md)) solo existe en perpetuos, y el spot (`BTC/USDT`) solo compra.
 - Registra los **timeframes** (marcos de tiempo) como 1 minuto, 5 minutos, 1 hora, 1 día, etc.
 - Almacena **velas OHLCV**: cada vela es un resumen del precio en un período de tiempo (precio de apertura, precio más alto, precio más bajo, precio de cierre y volumen negociado)
 - **Explorador de tendencia:** ordena los mercados por la fuerza de su tendencia en velas diarias para elegir dónde crear agentes. Desde el 2026-11-26 cada fila trae además **datos de 24 h en vivo** de Binance (precio, variación, volumen) y la página muestra las **recomendaciones de la IA** ([M6](M06-AI-AGENT.md)).
@@ -34,7 +34,7 @@
 Hash routing: la URL real es `/#/<ruta>`.
 
 **Usuario (todos los roles):**
-- `/#/market/explorer` — "Explorar mercados": ranking por fuerza de tendencia (velas 1d) con filtro por clase de activo y "Crear agente" (abre el asistente con el símbolo elegido). Columnas **Precio**, **24 h** y **Volumen 24 h** en vivo (se refrescan cada minuto; sin exchange, Precio cae al último cierre diario en gris). Encima de la tabla, el panel **Recomendaciones de la IA** ([M6](M06-AI-AGENT.md)): todos ven la última; el super admin ve "Pedir recomendaciones" y "Crear agente" en cada tarjeta (abre el asistente con mercado y estrategia elegidos). Los admin ven además "Actualizar datos"
+- `/#/market/explorer` — "Explorar mercados": ranking por fuerza de tendencia (velas 1d) con filtro por clase de activo y "Crear agente" (abre el asistente con el símbolo elegido). Un mercado **bajista de spot** muestra "Solo observación" (en spot no hay cortos); un **perpetuo bajista** sí ofrece "Crear agente" (se opera en corto) y sube en la lista (desde 2026-12-09). Columnas **Precio**, **24 h** y **Volumen 24 h** en vivo (se refrescan cada minuto; sin exchange, Precio cae al último cierre diario en gris). Encima de la tabla, el panel **Recomendaciones de la IA** ([M6](M06-AI-AGENT.md)): todos ven la última; el super admin ve "Pedir recomendaciones" y "Crear agente" en cada tarjeta (abre el asistente con mercado y estrategia elegidos). Los admin ven además "Actualizar datos"
 - Las velas del símbolo y timeframe de cada agente se ven en su pestaña **Mercado** (`/#/agents/:id`, [M7](M07-BOTS-SIGNALS.md)): solo existen velas para agentes activos, así que no hay visor suelto para el usuario. `/#/market/symbols` redirige a `/#/market/explorer` y `/#/market/candles` al inicio (`/#/dashboard`).
 
 **Admin:**
@@ -59,6 +59,8 @@ Entregables:
 - ✅ (2026-10-20) `FetchCandleHistoryService`: últimas N velas del exchange por páginas (1000 por llamada), **sin guardarlas** y sin la vela en formación; lo usa el backtesting de [M5](M05-STRATEGIES.md)
 - ✅ (2026-11-26) **Datos de 24 h en vivo en el explorador:** `TickerGateway` / `CcxtTickerGateway` (precio, variación, volumen, máximo y mínimo de 24 h con caché `EXPLORER_TICKERS_TTL_SECONDS`), campos nuevos en `GET /api/explorer` y columnas Precio · 24 h · Volumen 24 h con refresco cada minuto
 - ✅ (2026-10-26) **Solo Binance:** `PLATFORM_EXCHANGE_NAME`, `CCXT_EXCHANGE_MAP` con solo `binance`, sin `POST/PUT /api/exchanges` ni página de exchanges; símbolos y cuentas nuevos siempre en Binance; migración `9869015f140f`
+- ✅ (2026-12-09) **Velas que faltan tras una caída:** el ciclo incremental del scheduler pide las velas que faltan desde la última guardada + 2 de margen (mínimo 3, tope 1000), en vez de 3 fijas (resuelve [F5.2](_ROOT.md#fase-5--operación-e-infraestructura-posible-cambio-a-futuro-nada-implementado) para los huecos nuevos)
+- ✅ (2026-12-09) **Perpetuos cripto** `BTC/USDT:USDT`, `ETH/USDT:USDT`, `SOL/USDT:USDT` en el seed (34 símbolos) para las estrategias en corto, y ranking del explorador por fuerza sin signo en los perpetuos
 
 ## Decisiones de diseño
 
@@ -71,7 +73,10 @@ Entregables:
 | **Un solo exchange: Binance** (`PLATFORM_EXCHANGE_NAME`, 2026-10-26). Se conserva la tabla `exchanges` con una fila activa; los demás se desactivan (con sus símbolos) sin borrar historia | Decisión del negocio: todo el dinero vive en la billetera de Binance y se opera con todos sus mercados (spot y perpetuos). Mantener la tabla evita tocar las FK de `symbols` y `accounts` | Borrar la tabla y la columna `exchange_id` (migración grande, sin beneficio) · seguir con varios exchanges |
 | `exchanges` admite `crypto_exchange` / `broker` / `data_vendor` | Mismo modelo para cripto, metales y forex | Una tabla por tipo de activo |
 | Metales, materias primas, ETFs y acciones como **perpetuos TradFi** de Binance (`XAU/USDT:USDT`) | Datos y ejecución en el mismo sitio, 24/7, con el mismo código ccxt: ccxt elige el mercado por el símbolo unificado | Proveedor de datos aparte (yfinance, Twelve Data) + bróker: más código, horarios de mercado y sin ejecución |
-| ~~Perpetuos solo en paper~~ → desde el 2026-10-26 **también en live**, solo largos a 1x y margen aislado ([M8](M08-ORDERS-EXECUTION.md)); `is_perpetual()` sigue marcando dónde aplica esa lógica | Decisión del negocio: operar todos los mercados de Binance | Mantenerlos en paper |
+| ~~Perpetuos solo en paper~~ → desde el 2026-10-26 **también en live**, a 1x y margen aislado; desde el 2026-12-09 **en largo y en corto** ([M8](M08-ORDERS-EXECUTION.md)); `is_perpetual()` sigue marcando dónde aplica esa lógica (y dónde se permite el corto) | Decisión del negocio: operar todos los mercados de Binance y poder ganar también cuando el precio baja | Mantenerlos en paper · solo largos (lo que había hasta el 2026-12-09) |
+| **Perpetuos cripto** (`BTC/USDT:USDT`, `ETH/USDT:USDT`, `SOL/USDT:USDT`) en el seed, junto a su spot (2026-12-09) | El corto solo existe en perpetuos; sin ellos una estrategia bajista de cripto no tendría dónde operar. El spot se conserva para las compras | Convertir los símbolos spot en perpetuos (rompería los agentes que ya los usan) |
+| **Incremental = velas que faltan + margen** (`_should_fetch`: `max(3, min(floor(transcurrido / timeframe) + 2, 1000))`, 2026-12-09) | Con 3 velas fijas, cada caída del scheduler de más de 3 timeframes dejaba huecos (≈ 18 % de las velas 1h faltaban en la BD del 2026-12-09) que deforman EMA, ATR y el régimen. El tope de 1000 es lo que Binance devuelve en una llamada | Paginar con `since` hasta llenar (más llamadas, y la retención es de 500) · job aparte que detecte huecos (sigue pendiente) |
+| **Ranking del explorador:** en spot `score` con signo (alcistas primero, bajistas al final); en perpetuos `\|score\|` (2026-12-09) | Un perpetuo bajista fuerte se puede operar en corto: es una oportunidad, no algo para dejar al final. En spot no hay cortos | Un solo orden con signo para todos (escondía los perpetuos bajistas) |
 | Explorador calculado al vuelo desde `candles` (1d), sin tabla nueva | ~40 símbolos × 250 velas: barato y siempre coherente con las velas | Tabla de métricas precalculadas |
 | Datos de 24 h del explorador **en vivo y sin guardar** (`fetch_tickers` de ccxt), con caché en memoria por símbolo (`EXPLORER_TICKERS_TTL_SECONDS`, 30 s) y un cliente ccxt por proceso | Son datos de vista: nadie los usa después. La caché evita multiplicar llamadas cuando varias personas miran la página, y el cliente único evita repetir `load_markets` (spot + futuros, varias peticiones lentas) | Tabla de tickers alimentada por el scheduler · cliente nuevo por request |
 | Si el exchange no responde, el explorador **se devuelve igual** con los campos de 24 h en `null` | El ranking sale de la BD y sigue siendo útil; un fallo de red no debe dejar la página vacía | Error 502 en todo el endpoint |
@@ -93,7 +98,7 @@ Entregables:
 | Alcance original | **100 %** (7/7) | CRUD de exchanges/symbols/timeframes, ingesta manual y automática, `GET /api/candles`, UI y tests unitarios de services y scheduler |
 | Madurez | **≈ 86 %** | Funcionalidad 100 · Tests 75 · Seguridad 80 · Operación 88 |
 
-- **Operación (88):** el scheduler automatiza fetch + features + retención y corre en un solo proceso aunque haya varios workers (lock de MySQL); hay seed (`database/seeds/market_data.py`). Sigue siendo un hilo dentro del proceso web.
+- **Operación (88):** el scheduler automatiza fetch + features + retención y corre en un solo proceso aunque haya varios workers (lock de MySQL); hay seed (`database/seeds/market_data.py`). Desde el 2026-12-09 una caída del scheduler ya no deja huecos nuevos (el incremental pide las velas que faltan), pero no hay job que detecte los viejos. Sigue siendo un hilo dentro del proceso web. La madurez no cambia: el arreglo cierra un hueco que ya restaba y queda pendiente la verificación.
 - **Tests (75):** 156 tests en `tests/market/` (services, dominio, explorador, mensajes de UI) y 57 en `tests/scheduler/` (`run_cycle`, `_should_fetch`, ciclo de ejecución). Faltan rutas (TestClient), repositorios con BD (`bulk_upsert`, `delete_beyond_retention`) y `SchedulerLock`.
 - **Seguridad (80):** escritura solo admin, validación OHLCV (también rechaza NaN/infinito); sin rate limit propio.
 
@@ -105,10 +110,10 @@ Entregables:
 | Media | Ejecutar el scheduler en un proceso/worker dedicado: el *lock* ya evita que corra varias veces (2026-10-19), pero sigue siendo un hilo dentro del proceso web y comparte su CPU con las peticiones | M |
 | Media | Tests de `CcxtTickerGateway` (separación spot/perpetuos, caché TTL, `percentage` → fracción, símbolos que Binance ya no lista, fallo del exchange → `{}`) y del `ticker` en `ListTrendExplorerService` | S |
 | Media | Tests de `SchedulerLock` y de los repositorios con BD (`bulk_upsert`, `delete_beyond_retention`); tests de rutas con TestClient (`execution_cycle` ya cubierto, 2026-10-20) | S |
-| Media | Detección y relleno de huecos: el ciclo incremental pide solo 3 velas, así que una caída del servidor de más de 3 timeframes deja velas faltantes | M |
+| Media | Job de verificación de huecos en la ventana de retención (el incremental ya pide las velas que faltan desde el 2026-12-09, pero los huecos viejos solo se rellenan con "Actualizar datos" del agente, que descarga 500) | S |
 | Media | La retención por defecto (500 velas) limita el histórico disponible para datasets/backtesting de [M5](M05-STRATEGIES.md); separar retención operativa de histórico | M |
 | Media | Proveedor de datos no-ccxt (yfinance / Twelve Data) para forex e índices reales: capa de proveedores en `FetchCandlesService`, horario de mercado en el scheduler y `vol_rel` con volumen 0 | L |
-| Media | Perpetuos en live: cortos (`positions.qty >= 0`) y apalancamiento > 1x ([M8](M08-ORDERS-EXECUTION.md); precisión y `contractSize` ya resueltos el 2026-10-26) | L |
+| Media | Perpetuos en live: apalancamiento > 1x ([M8](M08-ORDERS-EXECUTION.md); precisión y `contractSize` resueltos el 2026-10-26, cortos a 1x el 2026-12-09) | L |
 | Baja | Paginación y filtros en servidor para catálogos grandes | S |
 
 ## Fuera de alcance y pendientes conocidos
@@ -130,7 +135,7 @@ Entregables:
 Archivo: `database/seeds/market_data.py` (`uv run python -m database.seeds market_data`)
 - 1 exchange: Binance
 - 14 timeframes: 1m, 3m, 5m, 15m, 30m, 1h, 2h, 4h, 6h, 8h, 12h, 1d, 3d, 1w
-- 31 símbolos de Binance: 18 cripto spot (BTC, ETH, BNB, SOL, XRP, ADA, DOGE, AVAX, LINK, DOT, POL, UNI, ATOM, LTC, BCH, TRX, NEAR, SUI), `PAXG/USDT` (oro tokenizado, spot) y 12 perpetuos `X/USDT:USDT`: XAU, XAG, XPT, XPD (metal), CL, NATGAS, COPPER (commodity), SPY, QQQ (etf), NVDA, TSLA, AAPL (stock)
+- 34 símbolos de Binance: 18 cripto spot (BTC, ETH, BNB, SOL, XRP, ADA, DOGE, AVAX, LINK, DOT, POL, UNI, ATOM, LTC, BCH, TRX, NEAR, SUI), `PAXG/USDT` (oro tokenizado, spot), 3 perpetuos cripto `BTC/USDT:USDT`, `ETH/USDT:USDT`, `SOL/USDT:USDT` (crypto; desde 2026-12-09, para las estrategias en corto) y 12 perpetuos TradFi `X/USDT:USDT`: XAU, XAG, XPT, XPD (metal), CL, NATGAS, COPPER (commodity), SPY, QQQ (etf), NVDA, TSLA, AAPL (stock). En una BD existente hay que volver a correr el seed (`uv run python -m database.seeds market_data`) para que aparezcan los perpetuos cripto
 - La migración m02 desactiva los 5 símbolos viejos de TradingView (sin descarga) y `MATIC/USDT` (renombrado a POL); `9869015f140f` (m02 solo binance) desactiva Bybit, Kraken, Coinbase, Bitget, OKX y TradingView con sus símbolos y pasa todas las cuentas a Binance.
 
 ### Modelos ORM (`app/modules/market/infrastructure/`)
@@ -159,7 +164,7 @@ Registrados en: `app/extensions/db/models_registry.py`
 | `symbols/` | `list_symbols_service.py`, `create_symbol_service.py`, `update_symbol_service.py` |
 | `timeframes/` | `list_timeframes_service.py`, `create_timeframe_service.py` |
 | `candles/` | `list_candles_service.py`, `ingest_candles_service.py`, `fetch_candles_service.py` (acepta `client_cache` para reutilizar el cliente ccxt en lotes) |
-| `explorer/` | `trend_metrics.py` (función pura: ADX, eficiencia, ATR %, rendimientos, dirección, fuerza), `list_trend_explorer_service.py` (recibe un `ticker_gateway` opcional; `TrendRow.ticker`), `refresh_explorer_candles_service.py` |
+| `explorer/` | `trend_metrics.py` (función pura: ADX, eficiencia, ATR %, rendimientos, dirección, fuerza), `list_trend_explorer_service.py` (recibe un `ticker_gateway` opcional; `TrendRow.ticker`; orden `_sort_key`: `score` en spot, `\|score\|` en perpetuos, desempate por `strength`, sin métricas al final), `refresh_explorer_candles_service.py` |
 
 `ListTrendExplorerService` también lo usa [M6](M06-AI-AGENT.md) (`GenerateMarketRecommendationsService`) para armar los candidatos que recibe la IA.
 
@@ -222,7 +227,7 @@ from app.modules.market.rest import exchanges_router, symbols_router, timeframes
 
 Ciclo (`run_cycle`):
 1. Lee bots con `status IN ('running','paused')`; si no hay ninguno, omite el ciclo. Por eso **iniciar un agente es lo que pone a andar la descarga de datos** de su símbolo.
-2. Agrupa pares únicos `(symbol_id, timeframe_id)` y decide si hace falta fetch: sin velas → carga inicial de **500**; última vela vencida (`ahora − ts ≥ seconds`) → incremental de **3**; vigente → nada.
+2. Agrupa pares únicos `(symbol_id, timeframe_id)` y decide si hace falta fetch (`_should_fetch`): sin velas → carga inicial de **500**; última vela vencida (`ahora − ts ≥ seconds`) → incremental de **las velas que faltan + 2** (`max(3, min(floor((ahora − ts) / seconds) + 2, 1000))`, desde 2026-12-09; antes 3 fijas); vigente → nada. Ejemplo: 10 h caído en 1h → pide 12.
 3. Descarga con `MarketServiceFactory(session).fetch_candles()` (una sesión por operación; un fallo no detiene los demás).
 4. Limpia velas más antiguas que la retención con `CandleRepository.delete_beyond_retention()` (`DELETE` con subconsulta doble por la restricción de MySQL).
 5. Para cada tripla `(symbol_id, timeframe_id, feature_set_id)` con velas nuevas **o con features atrasadas** (la última feature de esa tripla es anterior a la última vela, o no hay ninguna), recalcula features con `FeatureServiceFactory(...).calculate_features()` ([M3](M03-FEATURE-ENGINEERING.md)) y limpia `candle_features` más allá de la retención. Así un agente nuevo sobre un par que ya estaba al día (o con otro conjunto de indicadores) tiene datos en ≤ 1 ciclo, sin esperar a la siguiente vela.
@@ -252,7 +257,9 @@ Desde 2026-10-19, después de `run_cycle()` el scheduler corre `run_execution_cy
 - **`SPX/USDT:USDT` no es el S&P 500:** en Binance es la memecoin SPX6900. Para el índice usar `SPY`.
 - **`MATIC/USDT` ya no existe** (renombrado a `POL/USDT`): ccxt responde `BadSymbol`.
 - **Perpetuos y volumen:** los perpetuos TradFi traen volumen real, así que `vol_rel` funciona; un proveedor de forex sin volumen lo dejaría en `NaN`.
-- **Perpetuos en live (2026-10-26):** permitidos, solo largos a 1x; uno por cuenta y símbolo (`BOT_PERPETUAL_LIVE_TAKEN`, [M7](M07-BOTS-SIGNALS.md)). Detalle en [M8](M08-ORDERS-EXECUTION.md).
+- **Perpetuos en live (2026-10-26):** permitidos a 1x, en largo y desde el 2026-12-09 también en corto; uno por cuenta y símbolo (`BOT_PERPETUAL_LIVE_TAKEN`, [M7](M07-BOTS-SIGNALS.md)). Detalle en [M8](M08-ORDERS-EXECUTION.md).
+- **Huecos viejos de velas (2026-12-09):** el incremental nuevo solo cubre las caídas a partir de ahora. Síntoma: indicadores y régimen raros en un agente que ya existía (en la BD del 2026-12-09 faltaba ≈ 18 % de las velas 1h) → causa: caídas anteriores, cuando se pedían 3 velas fijas → solución: **Actualizar datos** en la pestaña Mercado del agente (descarga 500 velas y recalcula los indicadores).
+- **`BTC/USDT` no es `BTC/USDT:USDT`:** son dos símbolos distintos (spot y perpetuo) con velas propias. Una estrategia en corto solo funciona sobre el perpetuo (`AGENT_SHORT_NEEDS_PERPETUAL` / `BOT_SHORT_NEEDS_PERPETUAL`, [M6](M06-AI-AGENT.md), [M7](M07-BOTS-SIGNALS.md)).
 - **Falta la fila Binance** (BD sin el seed `market_data`): crear una cuenta o un símbolo responde 409 `PLATFORM_EXCHANGE_MISSING`. La migración `9869015f140f` la crea si no existe.
 - Resueltos con la migración a React (2026-10-08): CSP por prefijo web (`_is_web_route`), clases `.page-header`/`.pagination` de `app.css` y el redirect admin por `role_id` de la cookie ya no aplican (ver [M1](M01-AUTH.md)).
 
@@ -281,7 +288,7 @@ Desde el 2026-10-20. Unitarios sin BD ni red: repositorios `MagicMock`, cliente 
 | `tests/market/test_fetch_candle_history_service.py` | 15 | Historia del backtest: `since` = ahora − bars × timeframe, paginado, sin duplicados, sin vela en formación, solo las últimas `bars`, tope de 20 páginas, errores |
 | `tests/market/test_trend_explorer.py` | 28 | `compute_trend_metrics` con series de números conocidos (recta: ADX 100, eficiencia 1, fuerza 100; patrón +2/−1: eficiencia 1/3, fuerza = ADX/50 × 1/3 × 100 ≈ 22,28; zigzag: lateral; ADX < 20 fuerza lateral), helpers; orden del ranking; refresco (límite = días que faltan + 2, `force`, fallos aislados, un `client_cache` por lote) |
 | `tests/market/test_market_error_messages.py` | 18 | Todo código de error de los servicios tiene texto en su `error_messages.py` |
-| `tests/scheduler/test_scheduler_service.py` | 14 | `_should_fetch` (500 / 3 / nada) y `run_cycle`: un fetch por par, features por tripla (velas nuevas o atrasadas), limpieza con la retención, fallos aislados |
+| `tests/scheduler/test_scheduler_service.py` | 14 | `_should_fetch` (500 / las que faltan + 2, mínimo 3 / nada; 2 h de retraso en 1h → 4) y `run_cycle`: un fetch por par, features por tripla (velas nuevas o atrasadas), limpieza con la retención, fallos aislados |
 | `tests/scheduler/test_execution_cycle.py` | 43 | Ciclo de ejecución salvo alertas (ver [M9](M09-ALERTS.md)): orden de los pasos, agentes elegibles, vela cerrada a analizar (timeframe mínimo, datos viejos > 2 timeframes, features de esa vela, señal ya existente, ts naive de MySQL), tope diario por dueño, auto ejecuta / approval espera, `IntegrityError` → rollback, caducar, reconciliar, proteger y Telegram en polling |
 
 `execution_mode_rules` (de [M7](M07-BOTS-SIGNALS.md)) está en `tests/bots/test_execution_mode_rules.py` (23 tests).
@@ -310,3 +317,4 @@ Desde el 2026-10-20. Unitarios sin BD ni red: repositorios `MagicMock`, cliente 
 - **2026-10-26** — **Solo Binance:** la plataforma opera con un único exchange. Sin alta ni edición de exchanges (API y página), símbolos y cuentas siempre en Binance, seeds solo con Binance (31 símbolos) y migración `9869015f140f` que desactiva los demás exchanges y sus símbolos.
 - **2026-11-26** — Explorador con **datos de 24 h en vivo** (`TickerGateway` / `CcxtTickerGateway`, caché `EXPLORER_TICKERS_TTL_SECONDS`): columnas Precio · 24 h · Volumen 24 h con refresco cada minuto; si el exchange no responde, el ranking sale igual. La página suma el panel de **recomendaciones de la IA** ([M6](M06-AI-AGENT.md)).
 - **2026-10-20** — Tests unitarios de M2 y del scheduler (`tests/market/`, `tests/scheduler/`: 213 tests). Destaparon un bug, corregido: una fila del exchange con precio nulo o NaN lanzaba `InvalidOperation` y tumbaba la descarga del par; ahora se descarta (`candle_from_ccxt_row`, `is_valid_ohlcv` con valores finitos).
+- **2026-12-09** — **Velas que faltan y cortos:** `_should_fetch` pide las velas que faltan + 2 (mínimo 3, tope 1000) en vez de 3 fijas (los huecos viejos se rellenan con "Actualizar datos"); seed con los perpetuos cripto `BTC/USDT:USDT`, `ETH/USDT:USDT`, `SOL/USDT:USDT` (34 símbolos) para las estrategias en corto; el explorador ordena los perpetuos por `|score|` y deja crear agentes en perpetuos bajistas (los de spot siguen en "Solo observación"). Motivo: el diagnóstico del 2026-12-09 ([M7](M07-BOTS-SIGNALS.md#historial)) encontró ≈ 18 % de velas 1h faltantes y un mercado en caída que solo se podía operar en corto.

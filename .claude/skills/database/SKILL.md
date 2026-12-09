@@ -62,7 +62,7 @@ deposit_requests.review_reason: amount_mismatch | over_threshold | exchange_fail
 
 Otras restricciones que suelen morder:
 - `orders`: `market` → `price` y `stop_price` NULL; `limit` → `price` NOT NULL, `stop_price` NULL; `stop`/`stop_limit` → `stop_price` NOT NULL. `qty > 0`.
-- `positions.qty >= 0` (solo largos), único por `(bot_id, symbol_id)`.
+- `positions.qty` **con signo** desde el 2026-12-09: `> 0` largo, `< 0` corto (solo perpetuos), `0` sin posición; único por `(bot_id, symbol_id)`. La revisión `9e4b7c2d1a58` (`m08 posiciones con signo`, escrita a mano) quitó el CHECK `chk_positions_qty` (`qty >= 0`) y documenta el signo en el comentario de la columna; su `downgrade()` se detiene si hay cortos abiertos. Al leer `qty` para mostrar o enviar una cantidad, usar el valor absoluto (`Position.size`); al filtrar posiciones abiertas, `qty != 0`, nunca `qty > 0`.
 - `candles`: único por `(symbol_id, timeframe_id, ts)`, `high >= low`.
 - `signals.confidence` entre 0 y 1.
 

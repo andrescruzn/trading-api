@@ -16,7 +16,8 @@ Una palabra por concepto. Si la app dice "cuenta" en un lado y "wallet" en otro,
 | **conjunto de indicadores** | feature set (en pantalla) | Grupo de indicadores que usa un agente: **Completo**, **Tendencia**, **Rango**. |
 | **régimen** | tendencia (para el concepto general) | Valores: **Tendencia alcista**, **Tendencia bajista**, **Lateral**. |
 | **estrategia** | setup, sistema | |
-| **señal** | alerta (para BUY/SELL/HOLD) | Acciones: **Compra**, **Venta**, **Mantener**. |
+| **señal** | alerta (para BUY/SELL/HOLD) | Acciones: **Compra**, **Venta**, **Mantener**. Una venta que abre un corto (perpetuos) es **Venta en corto**. |
+| **venta en corto** / **corto** | short, posición vendida | Abrir una posición que gana si el precio baja. Solo en **perpetuos** (1x). Su contraria es **largo** (compra). En la posición: **Largo** / **Corto**. |
 | **entrada** / **stop loss** / **take profit** | SL/TP sueltos en texto corrido | En tablas compactas sí: `Entrada`, `SL`, `TP`. |
 | **riesgo/beneficio** | R:R, RR (en texto corrido) | En tablas: `R/R`. Formato `2,4:1`. |
 | **tamaño de posición** | lotaje, size | |

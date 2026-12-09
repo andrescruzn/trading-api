@@ -572,10 +572,10 @@ BTC con ADX 15 sale como Lateral aunque haya subido 3 %: no tiene fuerza.
 
 Cómo usarlo:
 1. Filtra por clase (metales, materias primas…) si quieres.
-2. Elige un mercado alcista con fuerza alta y pulsa "Crear agente": el asistente se abre con ese
+2. Elige un mercado alcista con fuerza alta y pulsa "Crear agente real": el asistente se abre con ese
    mercado elegido. Para metales y TradFi hay una estrategia pensada para ellos: "Tendencia Metales" (4h).
 3. Los mercados bajistas de spot dicen "Solo observación": en spot solo se compra. Un perpetuo
-   bajista sí ofrece "Crear agente" (se opera con una estrategia de venta en corto) y sube en la
+   bajista sí ofrece "Crear agente real" (se opera con una estrategia de venta en corto) y sube en la
    lista: en los perpetuos la tabla ordena por la fuerza de la tendencia, sea alcista o bajista.
 
 Los datos se actualizan solos una vez al día. Un administrador puede pulsar "Actualizar datos"
@@ -599,7 +599,7 @@ Arriba aparece además un resumen corto de cómo ve el mercado en general.
 Cómo se usa:
 1. (Solo super admin) Elige la clase de activo en el filtro si quieres limitarla, por ejemplo
    Metales, y pulsa "Pedir recomendaciones". Tarda hasta un minuto.
-2. Revisa las tarjetas. Pulsa "Crear agente" en la que te convenza: el asistente se abre con el
+2. Revisa las tarjetas. Pulsa "Crear agente real" en la que te convenza: el asistente se abre con el
    mercado y la estrategia ya elegidos; solo te falta revisar y confirmar.
 3. Todos los demás (socios e inversores) ven la última recomendación, sin los botones.
 

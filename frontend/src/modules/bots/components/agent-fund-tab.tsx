@@ -44,14 +44,14 @@ function OpenPoolState({
 		openMutation.mutate(bot.id, {
 			onSuccess: () =>
 				toast.add({
-					title: 'Agente abierto al fondo',
+					title: 'Agente real abierto al fondo',
 					description:
 						'Asígnale dinero y liquídalo para que empiece a operarlo.',
 					type: 'success',
 				}),
 			onError: (error) =>
 				toast.add({
-					title: 'No pudimos abrir el agente al fondo',
+					title: 'No pudimos abrir el agente real al fondo',
 					description: getErrorMessage(error),
 					type: 'error',
 				}),

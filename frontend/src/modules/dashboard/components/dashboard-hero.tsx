@@ -86,7 +86,7 @@ export function DashboardHero({
 					{canManage && (
 						<Button render={<Link to={AGENT_ROUTES.live.new} />}>
 							<IconPlus />
-							Crear agente
+							Crear agente real
 						</Button>
 					)}
 				</div>

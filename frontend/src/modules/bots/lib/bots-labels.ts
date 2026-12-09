@@ -224,6 +224,28 @@ const AGENT_LIST_CRUMBS: Record<
 	paper: { label: 'Agentes demo', href: '/demo-agents' },
 };
 
+/**
+ * Cómo se nombra un agente según su tipo en botones, títulos y toasts: toda
+ * acción lleva el tipo, también el real (`Crear agente real`, `Agente real
+ * iniciado`), para que nunca se confunda con uno de prueba.
+ */
+const AGENT_NOUNS: Record<BotMode, string> = {
+	live: 'agente real',
+	sandbox: 'agente sandbox',
+	paper: 'agente demo',
+};
+
+/** `agente real` / `agente sandbox` / `agente demo`. */
+function agentNoun(mode: BotMode): string {
+	return AGENT_NOUNS[mode];
+}
+
+/** `Agente real` / `Agente sandbox` / `Agente demo` (inicio de frase). */
+function agentNounTitle(mode: BotMode): string {
+	const noun = AGENT_NOUNS[mode];
+	return noun.charAt(0).toUpperCase() + noun.slice(1);
+}
+
 /** Nombre visible del agente (en la UI los bots se llaman agentes). */
 function describeBot(bot: Pick<Bot, 'id' | 'name'>): string {
 	return bot.name || `Agente #${bot.id}`;
@@ -239,6 +261,8 @@ function describeBotMarket(bot: Bot, catalogs: BotCatalogs): string {
 export type { BadgeVariant, BotCatalogs };
 export {
 	AGENT_LIST_CRUMBS,
+	agentNoun,
+	agentNounTitle,
 	BOT_MODE_LABELS,
 	BOT_MODE_OPTIONS,
 	BOT_STATUS_LABELS,

@@ -1,6 +1,6 @@
 import { IconLoader2 } from '@tabler/icons-react';
 import type { Bot } from '@/modules/bots/api/bots.api';
-import { describeBot } from '@/modules/bots/lib/bots-labels';
+import { agentNoun, describeBot } from '@/modules/bots/lib/bots-labels';
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -13,7 +13,7 @@ import {
 } from '@/modules/ui/components/alert-dialog';
 
 type StopBotDialogProps = {
-	bot: Pick<Bot, 'id' | 'name'>;
+	bot: Pick<Bot, 'id' | 'name' | 'mode'>;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onConfirm: () => void;
@@ -46,7 +46,7 @@ export function StopBotDialog({
 						onClick={onConfirm}
 					>
 						{isPending && <IconLoader2 className="animate-spin" />}
-						Detener agente
+						Detener {agentNoun(bot.mode)}
 					</AlertDialogAction>
 				</AlertDialogFooter>
 			</AlertDialogContent>

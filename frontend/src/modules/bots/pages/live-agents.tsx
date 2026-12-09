@@ -29,7 +29,7 @@ export function LiveAgentsPage() {
 				description="Agentes que operan con dinero real: envían órdenes a la billetera de Binance con el capital que les asigna el fondo."
 				actions={[
 					{
-						label: 'Crear agente',
+						label: 'Crear agente real',
 						icon: <IconPlus />,
 						onClick: () => navigate({ to: AGENT_ROUTES.live.new }),
 						hidden: !canManage,

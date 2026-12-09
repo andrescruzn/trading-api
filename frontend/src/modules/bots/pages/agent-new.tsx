@@ -29,7 +29,11 @@ import {
 	strategyRiskFraction,
 	strategyTimeframe,
 } from '@/modules/bots/lib/agent-wizard';
-import { AGENT_LIST_CRUMBS } from '@/modules/bots/lib/bots-labels';
+import {
+	AGENT_LIST_CRUMBS,
+	agentNoun,
+	agentNounTitle,
+} from '@/modules/bots/lib/bots-labels';
 import { useFeatureSetsQuery } from '@/modules/features/hooks/use-features-queries';
 import { INDICATOR_GROUP_LABELS } from '@/modules/features/lib/features-labels';
 import {
@@ -147,7 +151,7 @@ function SummaryRow({
 
 /** Título del asistente según el tipo (el real es el agente por defecto). */
 const NEW_AGENT_TITLES: Record<BotMode, string> = {
-	live: 'Nuevo agente',
+	live: 'Nuevo agente real',
 	sandbox: 'Nuevo agente sandbox',
 	paper: 'Nuevo agente demo',
 };
@@ -276,7 +280,10 @@ export function AgentNewPage({ mode }: { mode: BotMode }) {
 							params: { agentId: String(bot.id) },
 						});
 					if (!formValues.start_now) {
-						toast.add({ title: 'Agente creado', type: 'success' });
+						toast.add({
+							title: `${agentNounTitle(mode)} creado`,
+							type: 'success',
+						});
 						openDetail();
 						return;
 					}
@@ -285,14 +292,14 @@ export function AgentNewPage({ mode }: { mode: BotMode }) {
 						{
 							onSuccess: () =>
 								toast.add({
-									title: 'Agente creado e iniciado',
+									title: `${agentNounTitle(mode)} creado e iniciado`,
 									description:
 										'Está descargando velas y calculando indicadores.',
 									type: 'success',
 								}),
 							onError: (error) =>
 								toast.add({
-									title: 'Agente creado, pero no pudimos iniciarlo',
+									title: `${agentNounTitle(mode)} creado, pero no pudimos iniciarlo`,
 									description: getErrorMessage(error),
 									type: 'error',
 								}),
@@ -302,7 +309,7 @@ export function AgentNewPage({ mode }: { mode: BotMode }) {
 				},
 				onError: (error) =>
 					toast.add({
-						title: 'No pudimos crear el agente',
+						title: `No pudimos crear el ${agentNoun(mode)}`,
 						description: getErrorMessage(error),
 						type: 'error',
 					}),
@@ -574,7 +581,7 @@ export function AgentNewPage({ mode }: { mode: BotMode }) {
 								) : (
 									<IconRocket />
 								)}
-								Crear agente
+								Crear {agentNoun(mode)}
 							</Button>
 						)}
 					</CardFooter>

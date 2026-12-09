@@ -41,7 +41,7 @@ Hash routing: la URL real es `/#/<ruta>`.
 
 **Páginas — Administrador (solo admin):**
 - No hay página admin específica en este módulo; la gestión de modelos ML se hace vía API
-- En el panel de recomendaciones, el super admin ve **Pedir recomendaciones** (usa el filtro de clase de activo de la página) y **Crear agente** en cada tarjeta (`/#/live-agents/new?symbol_id=…&strategy_id=…`)
+- En el panel de recomendaciones, el super admin ve **Pedir recomendaciones** (usa el filtro de clase de activo de la página) y **Crear agente real** en cada tarjeta (`/#/live-agents/new?symbol_id=…&strategy_id=…`)
 
 ## Entregables
 

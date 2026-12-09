@@ -115,7 +115,7 @@ export function QueueAllocationDialog({
 		<Dialog open={!!pool} onOpenChange={(open) => !open && onClose()}>
 			<DialogContent>
 				<DialogHeader>
-					<DialogTitle>Asignar dinero al agente</DialogTitle>
+					<DialogTitle>Asignar dinero al agente real</DialogTitle>
 					<DialogDescription>
 						{pool?.agent
 							? `«${pool.agent.name}». El dinero no se mueve ahora: entra al agente al liquidarlo, al valor de unidad de ese momento.`

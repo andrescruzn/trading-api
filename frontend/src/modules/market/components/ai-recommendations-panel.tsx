@@ -72,7 +72,7 @@ function RecommendationCard({
 					}
 				>
 					<IconRobot />
-					Crear agente
+					Crear agente real
 				</Button>
 			)}
 		</li>

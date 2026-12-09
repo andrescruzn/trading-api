@@ -201,7 +201,7 @@ const columns: DataTableColumn<TrendExplorerRow>[] = [
 					}
 				>
 					<IconRobot />
-					Crear agente
+					Crear agente real
 				</Button>
 			),
 	},

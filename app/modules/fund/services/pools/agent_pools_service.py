@@ -5,10 +5,8 @@
 #
 # CASOS DE USO (staff; abrir, solo super admin):
 # - open(bot_id)    → abrir un agente al fondo (crea su pool).
-# - eligible()      → agentes que se pueden abrir: sobre la billetera de la
-#                     plataforma, con par en la moneda del fondo y sin pool.
 # - list()          → pools con su agente, capital estimado, cola y
-#                     participantes.
+#                     participantes (lo usa el Resumen del fondo).
 # - detail(pool_id) → lo anterior + participantes (unidades, costo, valor),
 #                     asignaciones en cola y liquidaciones.
 # - by_bot(bot_id)  → lo mismo buscado por el agente (pestaña Fondo de su
@@ -123,20 +121,6 @@ class AgentPoolsService:
     # ------------------------------------------------------------------
     # Abrir un agente al fondo
     # ------------------------------------------------------------------
-
-    def eligible(self) -> ServiceResult[list[AgentInfo]]:
-        wallet = self._wallet_repo.get()
-        if wallet is None:
-            return ServiceResult.ok([])
-        with_pool = {p.bot_id for p in self._pool_repo.list_all()}
-        agents: list[AgentInfo] = []
-        for bot in self._bot_repo.list_by_account(wallet.account_id):
-            if bot.id in with_pool:
-                continue
-            symbol = self._symbol_repo.get_by_id(bot.symbol_id)
-            if symbol is not None and (symbol.quote_asset or "").upper() == wallet.base_asset.upper():
-                agents.append(self._agents.info(bot))
-        return ServiceResult.ok(agents)
 
     def open(self, bot_id: int, requester_user_id: int) -> ServiceResult[AgentPool]:
         bot = self._bot_repo.get_by_id(int(bot_id))

@@ -3,10 +3,9 @@
 # ======================================================================
 # app/modules/fund/rest/pools/routes.py
 #
-# ENDPOINTS (agentes del fondo común, F4):
-# - GET  /fund/agents                          → pools con su agente y resumen (staff)
-# - GET  /fund/agents/eligible                 → agentes que se pueden abrir (super admin)
-# - POST /fund/agents                          → abrir un agente al fondo (super admin)
+# ENDPOINTS (agentes del fondo común, F4; la lista de todos los agentes del
+# fondo vive en GET /fund/overview, y abrir uno se hace desde su pestaña Fondo):
+# - POST /fund/agents                        → abrir un agente al fondo (super admin)
 # - GET  /fund/agents/by-bot/{bot_id}         → el pool de un agente o si se puede abrir (staff)
 # - GET  /fund/agents/{pool_id}                → detalle: participantes, cola, liquidaciones (staff)
 # - POST /fund/agents/{pool_id}/allocations    → encolar una asignación (super admin)
@@ -50,7 +49,6 @@ from app.modules.fund.rest.serializers import (
     allocation_to_dict,
     participation_to_dict,
     pool_detail_to_dict,
-    pool_overview_to_dict,
     redemption_request_to_dict,
     settlement_preview_to_dict,
     settlement_redemption_to_dict,
@@ -67,26 +65,6 @@ def get_factory(db: Session = Depends(get_db)) -> FundServiceFactory:
 # ======================================================================
 # Pools
 # ======================================================================
-
-@router.get("/agents", status_code=200)
-def list_pools(
-    _identity: dict = Depends(staff_required),
-    factory: FundServiceFactory = Depends(get_factory),
-):
-    """Agentes abiertos al fondo con su capital, cola y participantes."""
-    result = factory.agent_pools().list()
-    return build_list_response(items=[pool_overview_to_dict(o) for o in result.data])
-
-
-@router.get("/agents/eligible", status_code=200)
-def list_eligible_agents(
-    _identity: dict = Depends(super_admin_required),
-    factory: FundServiceFactory = Depends(get_factory),
-):
-    """Agentes sobre la billetera, con par en la moneda del fondo y sin pool."""
-    result = factory.agent_pools().eligible()
-    return build_list_response(items=[agent_info_to_dict(a) for a in result.data])
-
 
 @router.post("/agents", status_code=201)
 def open_pool(

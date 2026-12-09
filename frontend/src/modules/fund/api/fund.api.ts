@@ -443,16 +443,8 @@ function refundPending(
 // Agentes del fondo (F4)
 // ======================================================================
 
-function listPools() {
-	return api.get<FundPool[]>('/fund/agents');
-}
-
 function openPool(botId: number) {
 	return api.post<FundPoolDetail>('/fund/agents', { bot_id: botId });
-}
-
-function getPool(poolId: number) {
-	return api.get<FundPoolDetail>(`/fund/agents/${poolId}`);
 }
 
 function getPoolByBot(botId: number) {
@@ -527,7 +519,6 @@ export {
 	getDepositInfo,
 	getFundSettings,
 	getMyBalances,
-	getPool,
 	getPoolByBot,
 	getSettlementPreview,
 	listAvailableNetworks,
@@ -536,7 +527,6 @@ export {
 	listMyParticipations,
 	listParticipantBalances,
 	listParticipantLedger,
-	listPools,
 	listUnclaimedDeposits,
 	openPool,
 	queueAllocation,

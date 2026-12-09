@@ -1,48 +1,55 @@
-import { IconPlus } from '@tabler/icons-react';
-import { Link } from '@tanstack/react-router';
 import { usePageBreadcrumb } from '@/modules/app-shell/hooks/use-page-breadcrumb';
-import { useAuth } from '@/modules/auth/hooks/use-auth';
-import { useCanManage } from '@/modules/auth/hooks/use-can-manage';
-import { AgentsBoard } from '@/modules/bots/components/agents-board';
-import { AgentsEmptyState } from '@/modules/bots/components/agents-empty-state';
 import { PendingSignalsCard } from '@/modules/bots/components/pending-signals-card';
-import { formatDateTime } from '@/modules/shared/lib/format';
-import { Button } from '@/modules/ui/components/button';
+import { AgentModesSection } from '@/modules/dashboard/components/agent-modes-section';
+import { DashboardHero } from '@/modules/dashboard/components/dashboard-hero';
+import { MyInvestmentCard } from '@/modules/dashboard/components/my-investment-card';
+import { TopStrategiesCard } from '@/modules/dashboard/components/top-strategies-card';
+import { TradingRulesStrip } from '@/modules/dashboard/components/trading-rules-strip';
+import { WalletTrendCard } from '@/modules/dashboard/components/wallet-trend-card';
+import { useAgentModes } from '@/modules/dashboard/hooks/use-agent-modes';
+import { useFundOverviewQuery } from '@/modules/fund/hooks/use-fund-overview-queries';
 
-// El inicio es la lista de agentes reales: los que operan la billetera de
-// Binance del fondo. Los de dinero simulado viven en "Agentes demo". El
-// mercado de cada uno (precio, variación y régimen) va en su tarjeta; velas e
-// indicadores, en la pestaña Mercado del agente.
+/**
+ * Inicio: resumen de la app. Los agentes ya no se listan aquí: cada tipo
+ * (real, sandbox, demo) tiene su página y desde aquí se llega a ellas.
+ * El staff ve los tres tipos y la billetera; el inversor, sus agentes reales
+ * y su inversión (no se piden endpoints de staff que le darían 403).
+ */
 export function DashboardPage() {
-	const canManage = useCanManage();
 	usePageBreadcrumb([]);
-	const { user } = useAuth();
-
-	const displayName = user?.full_name?.trim() || user?.email.split('@')[0];
-	const subtitle = user?.last_login_at
-		? `Último ingreso: ${formatDateTime(user.last_login_at)}`
-		: 'Estos son los agentes que operan con el dinero del fondo.';
+	const agents = useAgentModes();
+	const overviewQuery = useFundOverviewQuery({ enabled: agents.isStaff });
 
 	return (
 		<div className="flex flex-col gap-8">
-			<div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-				<div>
-					<h1 className="text-2xl font-semibold tracking-tight">
-						Hola, {displayName}
-					</h1>
-					<p className="text-sm text-muted-foreground">{subtitle}</p>
-				</div>
-				{canManage && (
-					<Button render={<Link to="/agents/new" search={{ mode: 'live' }} />}>
-						<IconPlus />
-						Crear agente
-					</Button>
-				)}
-			</div>
+			<DashboardHero
+				runningTotal={agents.runningTotal}
+				agentsTotal={agents.agentsTotal}
+				isLoading={agents.isLoading}
+			/>
 
 			<PendingSignalsCard />
 
-			<AgentsBoard mode="live" emptyState={<AgentsEmptyState mode="live" />} />
+			<AgentModesSection modes={agents.modes} overview={overviewQuery.data} />
+
+			<div className="grid gap-4 lg:grid-cols-5">
+				<div className="lg:col-span-3">
+					{agents.isStaff ? (
+						<WalletTrendCard
+							overview={overviewQuery.data}
+							overviewLoading={overviewQuery.isLoading}
+							overviewError={overviewQuery.error}
+						/>
+					) : (
+						<MyInvestmentCard />
+					)}
+				</div>
+				<div className="lg:col-span-2">
+					<TopStrategiesCard modes={agents.modes.map((m) => m.mode)} />
+				</div>
+			</div>
+
+			<TradingRulesStrip />
 		</div>
 	);
 }

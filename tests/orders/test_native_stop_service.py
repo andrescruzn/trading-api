@@ -146,7 +146,9 @@ class TestPlace:
         assert created.qty == Decimal("2")
         assert created.stop_price == Decimal("90")
         assert created.ts == NOW
-        assert created.meta == {"symbol": "BTC/USDT", "mode": "live", "reason": "stop_loss_native"}
+        assert created.meta == {
+            "symbol": "BTC/USDT", "mode": "live", "reason": "stop_loss_native", "reduce_only": True,
+        }
 
     def test_persists_order_before_sending_it(self):
         service, order_repo, _, live = _make_service()

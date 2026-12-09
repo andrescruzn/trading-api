@@ -6,30 +6,31 @@
 # PROPÓSITO:
 # - Implementar el Prompt Maestro del agente de trading.
 #
-# FLUJO (4 fases):
-#   1. Filtro de Régimen (Python determinístico)
-#      → Si el régimen del mercado no coincide con lo que requiere
-#        la estrategia, se rechaza ANTES de llamar al LLM.
+# FLUJO (4 fases, las 3 primeras en Python determinístico):
+#   1. Filtro de Régimen → si el régimen del mercado no coincide con el
+#      que pide la estrategia, se rechaza sin llamar al LLM.
+#   2. Validación de Reglas → cada regla contra los indicadores de la
+#      vela; si UNA falla → rechazado.
+#   3. Niveles y R/R → entrada = último cierre; SL/TP por ATR (o banda
+#      media) con strategies/domain/trade_levels.py, los MISMOS del
+#      backtest; tamaño por la regla del 1 %; R/R >= AGENT_MIN_RR_RATIO.
+#      Si no se cumple → rechazado, todavía sin gastar LLM.
+#   4. Veto del LLM → recibe la operación ya calculada y las últimas
+#      velas, y solo la aprueba o la veta con una razón concreta. Los
+#      precios que mande se ignoran.
 #
-#   2. Validación de Reglas (Python determinístico)
-#      → Cada regla de la estrategia se evalúa contra los indicadores
-#        reales del último candle. Si UNA falla → rechazado.
-#
-#   3. Análisis LLM
-#      → El LLM recibe el contexto completo (régimen, indicadores,
-#        estrategia) y devuelve entry / SL / TP / reasoning en JSON.
-#
-#   4. Filtro R/R (Python determinístico)
-#      → reward / risk >= AGENT_MIN_RR_RATIO (default 2.0).
-#        Si no se cumple → rechazado.
+# DIRECCIÓN:
+#   La define la estrategia (long | short). Un corto solo se analiza en
+#   un perpetuo (`BASE/QUOTE:SETTLE`); en spot → AGENT_SHORT_NEEDS_PERPETUAL.
 #
 # CÁLCULO DE POSICIÓN (Python, no el LLM):
 #   position_size = (capital × risk_pct) / |entry − stop_loss|
-#   risk_pct viene de strategy.parameters.risk_pct (default 0.01 = 1%)
+#   acotada a capital / entry (sin apalancamiento, 1x).
 #
-# POR QUÉ PYTHON HACE LA MATEMÁTICA (no el LLM):
-#   Los LLMs pueden alucinar al calcular. La fórmula es simple y
-#   determinística, por lo que es más seguro y confiable en Python.
+# POR QUÉ EL LLM YA NO PONE LOS NIVELES:
+#   Antes los inventaba sin saber el R/R mínimo, la distancia máxima ni la
+#   dirección, y el backtest medía otros niveles (ATR): un backtest bueno
+#   no decía nada del agente. Ahora ambos operan igual.
 # ======================================================================
 
 from __future__ import annotations
@@ -45,40 +46,50 @@ from app.common.contracts import ServiceResult
 from app.modules.agent.domain.analysis_result import AnalysisResult, RuleCheckDetail
 from app.modules.agent.llm.llm_client import LLMCallError, LLMClient, LLMParseError
 from app.modules.features.domain.indicator_catalog import missing_for_rules
+from app.modules.market.domain.ccxt_exchanges import is_perpetual
 from app.modules.strategies.domain.rule_evaluation import evaluate_rule
+from app.modules.strategies.domain.trade_levels import (
+    TradeLevels,
+    compute_levels,
+    level_feature_keys,
+)
 
 logger = logging.getLogger(__name__)
 
 # ------------------------------------------------------------------
 # Prompt Maestro por defecto (usado si AGENT_MASTER_PROMPT está vacío)
 # ------------------------------------------------------------------
-_DEFAULT_SYSTEM_PROMPT = """You are an expert trading analyst. Your role is to analyze market conditions and generate precise trade signals based on technical indicators and a defined strategy.
+_DEFAULT_SYSTEM_PROMPT = """You are the risk manager of a rules-based trading system.
 
-Given the current market data and strategy context, you must:
-1. Analyze each technical indicator provided
-2. Determine the optimal entry price, stop loss, and take profit levels
-3. Provide a final decision: APPROVED or REJECTED
+A deterministic engine has ALREADY checked that this trade matches the required market regime and passes every strategy rule, and has ALREADY computed the entry, stop loss, take profit (risk/reward of at least 2:1) and the position size (1% risk). You do NOT set prices.
 
-Rules for REJECTION:
-- If market structure does not support the trade
-- If there are conflicting or ambiguous signals
-- If the risk/reward math does not make sense given current price action
+Your only job is to VETO the trade when there is a concrete, observable red flag in the data. Approve by default.
 
-You MUST respond ONLY with valid JSON. No markdown, no explanation outside the JSON:
+Reject (REJECTED) only if at least one of these is clearly visible:
+1. Exhaustion against the trade: one of the last 3 candles is a large candle (range above 1.5 ATR) moving against the trade direction and closing near its extreme.
+2. No room to the target: for a LONG the price is within 0.5 ATR of the 20-candle high; for a SHORT it is within 0.5 ATR of the 20-candle low.
+3. A clear RSI divergence against the trade direction across the recent candles.
+4. Abnormal volume against the trade: relative volume above 3x on a recent candle that moved against the trade.
+5. The stop loss sits inside normal noise: most recent candle ranges are larger than the distance from entry to stop loss.
+
+Do NOT reject because indicators look mixed, the trend looks mature, or out of generic caution: uncertainty is already handled by the stop loss and the 1% risk rule.
+
+Respond ONLY with valid JSON, no markdown:
 {
   "decision": "APPROVED" or "REJECTED",
-  "entry": <float or null>,
-  "stop_loss": <float or null>,
-  "take_profit": <float or null>,
-  "reasoning": "<one concise sentence>",
+  "reasoning": "<one sentence citing the specific data point behind the decision>",
   "confidence": <float between 0.0 and 1.0>
 }"""
+
 
 # Operadores soportados en las reglas de la estrategia
 
 
 # Regla del 1 %: nunca arriesgar más del 1 % del capital por operación
 _MAX_RISK_PCT = 0.01
+
+# Velas recientes que se le muestran al LLM (contexto para su veto)
+_RECENT_CANDLES = 20
 
 
 def _effective_risk_pct(value: object) -> float:
@@ -150,7 +161,6 @@ class AnalyzeService:
         llm_client: LLMClient,
         min_rr_ratio: float,
         master_prompt: str,
-        max_entry_atr_distance: float = 1.0,
     ):
         self._strategy_repo = strategy_repo
         self._account_repo = account_repo
@@ -161,7 +171,6 @@ class AnalyzeService:
         self._timeframe_repo = timeframe_repo
         self._llm = llm_client
         self._min_rr_ratio = min_rr_ratio
-        self._max_entry_atr_distance = max_entry_atr_distance
         self._system_prompt = master_prompt or _DEFAULT_SYSTEM_PROMPT
 
     # ==================================================================
@@ -231,12 +240,20 @@ class AnalyzeService:
                 code="AGENT_TIMEFRAME_NOT_FOUND", http_status=404
             )
 
-        # Último candle → precio actual
+        # Un corto solo existe en perpetuos (en spot no se vende lo que no se tiene)
+        direction = strategy.direction
+        if direction == "short" and not is_perpetual(symbol.symbol):
+            return ServiceResult.fail(
+                code="AGENT_SHORT_NEEDS_PERPETUAL", http_status=422
+            )
+
+        # Últimas velas (de la más nueva a la más vieja) → precio actual y
+        # contexto para el LLM
         candles = self._candle_repo.list_candles(
             symbol_id=symbol_id,
             timeframe_id=timeframe_id,
             to_ts=as_of,
-            limit=1,
+            limit=_RECENT_CANDLES,
         )
         if not candles:
             return ServiceResult.fail(
@@ -260,7 +277,10 @@ class AnalyzeService:
 
         # El conjunto de indicadores debe cubrir lo que piden las reglas;
         # si no, cada regla sin dato se rechazaría en silencio.
-        missing = missing_for_rules(strategy.rules, set(features))
+        # (también los que necesitan el SL/TP: ATR y, si aplica, banda media)
+        missing = missing_for_rules(strategy.rules, set(features)) | (
+            level_feature_keys(strategy.parameters) - set(features)
+        )
         if missing:
             return ServiceResult.fail(
                 code="AGENT_FEATURE_SET_INCOMPATIBLE",
@@ -313,6 +333,7 @@ class AnalyzeService:
                     regime_check_passed=False,
                     rules_check_passed=False,
                     rr_check_passed=False,
+                    direction=direction,
                     meta=self._build_meta(
                         symbol=symbol, timeframe=timeframe, strategy=strategy,
                         account=account, capital=capital, current_price=current_price,
@@ -347,6 +368,7 @@ class AnalyzeService:
                     rules_check_passed=False,
                     rr_check_passed=False,
                     rules_detail=rules_detail,
+                    direction=direction,
                     meta=self._build_meta(
                         symbol=symbol, timeframe=timeframe, strategy=strategy,
                         account=account, capital=capital, current_price=current_price,
@@ -355,8 +377,77 @@ class AnalyzeService:
                 )
             )
 
+        meta = self._build_meta(
+            symbol=symbol, timeframe=timeframe, strategy=strategy,
+            account=account, capital=capital, current_price=current_price,
+            features=features, regime=regime,
+        )
+
+        def _result(
+            decision: str,
+            reason: str | None,
+            reasoning: str,
+            levels: TradeLevels | None = None,
+            position_size: float | None = None,
+            rr_ratio: float | None = None,
+            confidence: float | None = None,
+            llm_call: dict | None = None,
+        ) -> ServiceResult[AnalysisResult]:
+            return ServiceResult.ok(
+                data=AnalysisResult(
+                    decision=decision,
+                    rejection_reason=reason,
+                    entry=float(levels.entry) if levels else None,
+                    stop_loss=float(levels.stop_loss) if levels else None,
+                    take_profit=float(levels.take_profit) if levels else None,
+                    position_size=position_size,
+                    rr_ratio=rr_ratio,
+                    reasoning=reasoning,
+                    confidence=confidence,
+                    regime_check_passed=True,
+                    rules_check_passed=True,
+                    rr_check_passed=rr_ratio is not None and rr_ratio >= self._min_rr_ratio,
+                    rules_detail=rules_detail,
+                    meta=meta,
+                    direction=direction,
+                    **(llm_call or {}),
+                )
+            )
+
         # ----------------------------------------------------------
-        # Fase 3: Análisis LLM
+        # Fase 3: Niveles, tamaño y R/R (Python, Decimal)
+        # Entrada = último cierre; SL/TP con la misma función del backtest
+        # ----------------------------------------------------------
+        levels = compute_levels(
+            direction, Decimal(str(current_price)), features, strategy.parameters
+        )
+        if levels is None:
+            return _result(
+                "REJECTED",
+                "LEVELS_UNAVAILABLE",
+                "No se pudieron calcular el stop loss y el take profit: falta el ATR "
+                "o la banda media no deja recorrido en la dirección de la operación.",
+            )
+
+        d_capital = Decimal(str(capital))
+        size = d_capital * Decimal(str(effective_risk_pct)) / levels.risk_per_unit
+        # Sin apalancamiento (spot y perpetuos a 1x): la posición nunca vale
+        # más que el capital. Con un stop muy cerca de la entrada la regla del
+        # 1 % pediría más; se recorta y el riesgo real queda por debajo del 1 %.
+        size = min(size, d_capital / levels.entry)
+        position_size = round(float(size), 8)
+        rr_ratio = round(float(levels.rr_ratio), 4)
+
+        if rr_ratio < self._min_rr_ratio:
+            return _result(
+                "REJECTED",
+                "RR_RATIO_TOO_LOW",
+                f"R/R {rr_ratio:.2f} es menor al mínimo requerido de {self._min_rr_ratio:.1f}.",
+                levels=levels, position_size=position_size, rr_ratio=rr_ratio,
+            )
+
+        # ----------------------------------------------------------
+        # Fase 4: Veto del LLM (aprueba o rechaza la operación calculada)
         # ----------------------------------------------------------
         user_message = self._build_user_message(
             symbol=symbol,
@@ -369,6 +460,10 @@ class AnalyzeService:
             features=features,
             rules_detail=rules_detail,
             risk_pct=effective_risk_pct,
+            levels=levels,
+            position_size=position_size,
+            rr_ratio=rr_ratio,
+            candles=candles,
         )
 
         try:
@@ -385,8 +480,7 @@ class AnalyzeService:
             )
 
         raw_response = completion.text
-        # Qué servicio/modelo respondió y cuánto tardó: va en cada resultado
-        # posterior a la fase 3 (y en el meta de los errores de respuesta).
+        # Qué servicio/modelo respondió y cuánto tardó
         llm_call = {
             "llm_provider": completion.provider,
             "llm_model": completion.model,
@@ -404,183 +498,26 @@ class AnalyzeService:
                 meta={"raw": raw_response[:500], **llm_call},
             )
 
-        # Si el LLM mismo rechazó la operación
+        reasoning = str(llm_data.get("reasoning", ""))[:1000]
+        confidence = _confidence(llm_data.get("confidence"))
+
         if llm_data.get("decision") != "APPROVED":
-            return ServiceResult.ok(
-                data=AnalysisResult(
-                    decision="REJECTED",
-                    rejection_reason="LLM_REJECTED",
-                    entry=_positive_price(llm_data.get("entry")),
-                    stop_loss=_positive_price(llm_data.get("stop_loss")),
-                    take_profit=_positive_price(llm_data.get("take_profit")),
-                    position_size=None,
-                    rr_ratio=None,
-                    reasoning=str(llm_data.get("reasoning", ""))[:1000],
-                    confidence=_confidence(llm_data.get("confidence")),
-                    regime_check_passed=True,
-                    rules_check_passed=True,
-                    rr_check_passed=False,
-                    rules_detail=rules_detail,
-                    meta=self._build_meta(
-                        symbol=symbol, timeframe=timeframe, strategy=strategy,
-                        account=account, capital=capital, current_price=current_price,
-                        features=features, regime=regime,
-                    ),
-                    **llm_call,
-                )
+            return _result(
+                "REJECTED", "LLM_REJECTED", reasoning,
+                levels=levels, position_size=position_size, rr_ratio=rr_ratio,
+                confidence=confidence, llm_call=llm_call,
             )
 
-        # Extraer precios sugeridos por el LLM (números finitos y > 0)
-        entry = _positive_price(llm_data.get("entry"))
-        stop_loss = _positive_price(llm_data.get("stop_loss"))
-        take_profit = _positive_price(llm_data.get("take_profit"))
-        if entry is None or stop_loss is None or take_profit is None:
-            return ServiceResult.fail(
-                code="AGENT_LLM_MISSING_PRICES",
-                http_status=502,
-                meta={"raw": str(llm_data)[:500], **llm_call},
-            )
-
-        def _reject(reason: str, reasoning: str) -> ServiceResult[AnalysisResult]:
-            return ServiceResult.ok(
-                data=AnalysisResult(
-                    decision="REJECTED",
-                    rejection_reason=reason,
-                    entry=entry,
-                    stop_loss=stop_loss,
-                    take_profit=take_profit,
-                    position_size=None,
-                    rr_ratio=None,
-                    reasoning=reasoning,
-                    confidence=_confidence(llm_data.get("confidence")),
-                    regime_check_passed=True,
-                    rules_check_passed=True,
-                    rr_check_passed=False,
-                    rules_detail=rules_detail,
-                    meta=self._build_meta(
-                        symbol=symbol, timeframe=timeframe, strategy=strategy,
-                        account=account, capital=capital, current_price=current_price,
-                        features=features, regime=regime,
-                    ),
-                    **llm_call,
-                )
-            )
-
-        # Coherencia de niveles: compra → SL < entrada < TP; venta → TP < entrada < SL.
-        # Sin esto, un TP del lado equivocado pasaría el filtro R/R (usa distancias).
-        is_buy = stop_loss < entry
-        if not ((is_buy and entry < take_profit) or (not is_buy and take_profit < entry < stop_loss)):
-            return _reject(
-                "INCONSISTENT_LEVELS",
-                "Los niveles propuestos no son coherentes: el stop loss y el take profit "
-                "deben quedar a lados opuestos de la entrada.",
-            )
-
-        # La entrada no puede alejarse del precio actual más de N × ATR
-        max_distance = self._max_entry_distance(features, current_price)
-        if abs(entry - current_price) > max_distance:
-            return _reject(
-                "ENTRY_TOO_FAR",
-                f"La entrada {entry:.8g} está demasiado lejos del precio actual "
-                f"{current_price:.8g} (máximo {max_distance:.8g}).",
-            )
-
-        # ----------------------------------------------------------
-        # Cálculo de posición (Python, no el LLM) en Decimal
-        # position_size = (capital × risk_pct) / |entry − stop_loss|
-        # ----------------------------------------------------------
-        d_entry, d_sl, d_tp = Decimal(str(entry)), Decimal(str(stop_loss)), Decimal(str(take_profit))
-        price_risk = abs(d_entry - d_sl)
-
-        if price_risk <= Decimal("0"):
-            return ServiceResult.fail(
-                code="AGENT_INVALID_PRICE_RISK", http_status=422
-            )
-
-        size = Decimal(str(capital)) * Decimal(str(effective_risk_pct)) / price_risk
-        # Sin apalancamiento (spot y perpetuos a 1x): la posición nunca vale
-        # más que el capital. Con un stop muy cerca de la entrada la regla del
-        # 1 % pediría más; se recorta y el riesgo real queda por debajo del 1 %.
-        if d_entry > 0:
-            size = min(size, Decimal(str(capital)) / d_entry)
-        position_size = float(size)
-
-        # ----------------------------------------------------------
-        # Fase 4: Filtro R/R (Python determinístico)
-        # reward / risk >= min_rr_ratio
-        # ----------------------------------------------------------
-        reward = abs(d_tp - d_entry)
-        rr_ratio = float(reward / price_risk)
-        rr_check_passed = rr_ratio >= self._min_rr_ratio
-
-        if not rr_check_passed:
-            return ServiceResult.ok(
-                data=AnalysisResult(
-                    decision="REJECTED",
-                    rejection_reason="RR_RATIO_TOO_LOW",
-                    entry=entry,
-                    stop_loss=stop_loss,
-                    take_profit=take_profit,
-                    position_size=round(position_size, 8),
-                    rr_ratio=round(rr_ratio, 4),
-                    reasoning=(
-                        f"R/R ratio {rr_ratio:.2f} es menor al mínimo "
-                        f"requerido de {self._min_rr_ratio:.1f}."
-                    ),
-                    confidence=_confidence(llm_data.get("confidence")),
-                    regime_check_passed=True,
-                    rules_check_passed=True,
-                    rr_check_passed=False,
-                    rules_detail=rules_detail,
-                    meta=self._build_meta(
-                        symbol=symbol, timeframe=timeframe, strategy=strategy,
-                        account=account, capital=capital, current_price=current_price,
-                        features=features, regime=regime,
-                    ),
-                    **llm_call,
-                )
-            )
-
-        # ----------------------------------------------------------
-        # ¡Operación APROBADA! — pasó los 4 filtros
-        # ----------------------------------------------------------
-        return ServiceResult.ok(
-            data=AnalysisResult(
-                decision="APPROVED",
-                rejection_reason=None,
-                entry=entry,
-                stop_loss=stop_loss,
-                take_profit=take_profit,
-                position_size=round(position_size, 8),
-                rr_ratio=round(rr_ratio, 4),
-                reasoning=str(llm_data.get("reasoning", ""))[:1000],
-                confidence=_confidence(llm_data.get("confidence")),
-                regime_check_passed=True,
-                rules_check_passed=True,
-                rr_check_passed=True,
-                rules_detail=rules_detail,
-                meta=self._build_meta(
-                    symbol=symbol, timeframe=timeframe, strategy=strategy,
-                    account=account, capital=capital, current_price=current_price,
-                    features=features, regime=regime,
-                ),
-                **llm_call,
-            )
+        # ¡Operación APROBADA! — pasó las 4 fases
+        return _result(
+            "APPROVED", None, reasoning,
+            levels=levels, position_size=position_size, rr_ratio=rr_ratio,
+            confidence=confidence, llm_call=llm_call,
         )
 
     # ==================================================================
     # Helpers privados
     # ==================================================================
-
-    def _max_entry_distance(self, features: dict, current_price: float) -> float:
-        """
-        Distancia máxima permitida entre la entrada y el precio actual:
-        N × ATR(14), o 2 % del precio si el conjunto no calcula ATR.
-        """
-        atr = _positive_price(features.get("atr_14"))
-        if atr is not None:
-            return self._max_entry_atr_distance * atr
-        return 0.02 * current_price
 
     @staticmethod
     def _check_regime(required_regime: str | None, current_regime: str) -> bool:
@@ -669,8 +606,12 @@ class AnalyzeService:
         features: dict,
         rules_detail: list[RuleCheckDetail],
         risk_pct: float,
+        levels: TradeLevels,
+        position_size: float,
+        rr_ratio: float,
+        candles: list,
     ) -> str:
-        """Construye el mensaje de usuario para el LLM con todo el contexto de mercado."""
+        """Mensaje para el LLM: la operación ya calculada y el contexto reciente."""
 
         def _fmt(val, decimals: int = 2) -> str:
             if val is None:
@@ -680,56 +621,82 @@ class AnalyzeService:
             except (TypeError, ValueError):
                 return str(val)
 
-        # Representar las reglas como texto legible
         rules_text = "\n".join(
-            f"  - {r.indicator} {r.operator} {r.threshold}"
-            f" [actual={_fmt(r.actual_value, 4)}] → {'✓ PASS' if r.passed else '✗ FAIL'}"
+            f"  - {r.indicator} {r.operator} {r.threshold} [actual={_fmt(r.actual_value, 4)}]"
             for r in rules_detail
         )
 
-        # Solo los indicadores que calcula el conjunto del bot: clave que
-        # debe existir → línea del prompt
+        # Solo los indicadores que calcula el conjunto del bot
         indicator_lines: list[tuple[str, str]] = [
-            ("rsi_14", f"RSI(14):   {_fmt(features.get('rsi_14'), 2)}"),
-            ("ema_20", f"EMA(20):   {_fmt(features.get('ema_20'), 4)}"),
-            ("ema_50", f"EMA(50):   {_fmt(features.get('ema_50'), 4)}"),
-            ("ema_200", f"EMA(200):  {_fmt(features.get('ema_200'), 4)}"),
+            ("rsi_14", f"RSI(14):      {_fmt(features.get('rsi_14'), 2)}"),
+            ("ema_20", f"EMA(20):      {_fmt(features.get('ema_20'), 6)}"),
+            ("ema_50", f"EMA(50):      {_fmt(features.get('ema_50'), 6)}"),
+            ("ema_200", f"EMA(200):     {_fmt(features.get('ema_200'), 6)}"),
+            ("dist_ema20_atr", f"Close-EMA20:  {_fmt(features.get('dist_ema20_atr'), 2)} ATR"),
             ("macd", (
-                f"MACD:      {_fmt(features.get('macd'), 4)} | "
-                f"Signal: {_fmt(features.get('macd_signal'), 4)} | "
-                f"Hist: {_fmt(features.get('macd_hist'), 4)}"
+                f"MACD:         {_fmt(features.get('macd'), 6)} | "
+                f"Signal: {_fmt(features.get('macd_signal'), 6)} | "
+                f"Hist: {_fmt(features.get('macd_hist'), 6)}"
             )),
-            ("atr_14", f"ATR(14):   {_fmt(features.get('atr_14'), 4)}"),
+            ("atr_14", f"ATR(14):      {_fmt(features.get('atr_14'), 6)}"),
+            ("atr_pct", f"ATR % price:  {_fmt(features.get('atr_pct'), 2)}%"),
             ("bb_upper", (
-                f"BB Upper:  {_fmt(features.get('bb_upper'), 4)} | "
-                f"Mid: {_fmt(features.get('bb_mid'), 4)} | "
-                f"Lower: {_fmt(features.get('bb_lower'), 4)}"
+                f"BB Upper:     {_fmt(features.get('bb_upper'), 6)} | "
+                f"Mid: {_fmt(features.get('bb_mid'), 6)} | "
+                f"Lower: {_fmt(features.get('bb_lower'), 6)}"
             )),
-            ("vol_rel", f"Vol Rel:   {_fmt(features.get('vol_rel'), 2)}x"),
+            ("vol_rel", f"Vol Rel:      {_fmt(features.get('vol_rel'), 2)}x"),
         ]
         indicators_text = "\n".join(
             line for key, line in indicator_lines if key in features
         ) or "  (no indicators)"
 
+        # Velas recientes, de la más vieja a la más nueva
+        recent = list(reversed(candles))
+        atr = _positive_price(features.get("atr_14"))
+        candle_lines = []
+        for c in recent:
+            o, h, l, cl = float(c.open), float(c.high), float(c.low), float(c.close)
+            rng = f"{(h - l) / atr:.2f} ATR" if atr else "N/A"
+            candle_lines.append(
+                f"  O {o:.8g}  H {h:.8g}  L {l:.8g}  C {cl:.8g}  range {rng}"
+                f"  {'up' if cl >= o else 'down'}"
+            )
+        highs = [float(c.high) for c in recent]
+        lows = [float(c.low) for c in recent]
+        context_lines = ""
+        if highs and atr:
+            context_lines = (
+                f"{len(recent)}-candle high: {max(highs):.8g} "
+                f"({(max(highs) - current_price) / atr:.2f} ATR above price)\n"
+                f"{len(recent)}-candle low:  {min(lows):.8g} "
+                f"({(current_price - min(lows)) / atr:.2f} ATR below price)\n"
+            )
+
+        side = "LONG (buy)" if levels.is_long else "SHORT (sell, perpetual 1x)"
+        risk_atr = f"{float(levels.risk_per_unit) / atr:.2f} ATR" if atr else "N/A"
+        reward_atr = f"{float(levels.reward_per_unit) / atr:.2f} ATR" if atr else "N/A"
+
         return (
-            f"=== TRADING ANALYSIS REQUEST ===\n\n"
-            f"SYMBOL: {symbol.symbol}\n"
-            f"TIMEFRAME: {timeframe.code}\n"
-            f"CURRENT PRICE: {_fmt(current_price, 8)}\n\n"
-            f"STRATEGY: {strategy.name} v{strategy.version}\n"
-            f"TYPE: {strategy.parameters.get('strategy_type', 'N/A')}\n"
-            f"REQUIRED REGIME: {strategy.regime_required or 'any'}\n"
-            f"CURRENT REGIME: {regime}\n\n"
-            f"=== TECHNICAL INDICATORS (latest candle) ===\n"
+            f"=== TRADE TO REVIEW ===\n"
+            f"SYMBOL: {symbol.symbol}   TIMEFRAME: {timeframe.code}\n"
+            f"DIRECTION: {side}\n"
+            f"ENTRY (last close): {_fmt(float(levels.entry), 8)}\n"
+            f"STOP LOSS:   {_fmt(float(levels.stop_loss), 8)}  (risk {risk_atr})\n"
+            f"TAKE PROFIT: {_fmt(float(levels.take_profit), 8)}  (reward {reward_atr})\n"
+            f"RISK/REWARD: {rr_ratio:.2f}\n"
+            f"POSITION SIZE: {position_size:.8g} units "
+            f"(capital {_fmt(capital, 2)} {base_currency}, risk {risk_pct * 100:.1f}%)\n\n"
+            f"STRATEGY: {strategy.name} v{strategy.version} "
+            f"({strategy.parameters.get('strategy_type', 'N/A')})\n"
+            f"REGIME: {regime} (required: {strategy.regime_required or 'any'})\n"
+            f"RULES (all passed):\n{rules_text or '  (no rules defined)'}\n\n"
+            f"=== INDICATORS (signal candle) ===\n"
             f"{indicators_text}\n\n"
-            f"=== STRATEGY RULES (all passed) ===\n"
-            f"{rules_text or '  (no rules defined)'}\n\n"
-            f"=== ACCOUNT ===\n"
-            f"Capital:    {_fmt(capital, 2)} {base_currency}\n"
-            f"Risk/Trade: {risk_pct * 100:.1f}%\n\n"
-            f"Based on the above, provide entry, stop_loss, and take_profit levels.\n"
-            f"Ensure your suggested levels make mathematical sense for this "
-            f"symbol's current price range."
+            f"=== RECENT CANDLES (oldest to newest) ===\n"
+            f"{context_lines}"
+            f"{chr(10).join(candle_lines)}\n\n"
+            f"Approve unless one of the red flags is clearly present."
         )
 
     @staticmethod
@@ -742,6 +709,7 @@ class AnalyzeService:
             "timeframe": timeframe.code,
             "strategy": strategy.name,
             "strategy_version": strategy.version,
+            "direction": strategy.direction,
             "account_mode": account.mode,
             "capital": capital,
             "base_currency": account.base_currency,
@@ -750,8 +718,9 @@ class AnalyzeService:
             "features_snapshot": {
                 k: features.get(k)
                 for k in (
-                    "rsi_14", "ema_20", "ema_50", "ema_200",
-                    "macd", "atr_14", "vol_rel", "regime",
+                    "rsi_14", "ema_20", "ema_50", "ema_200", "dist_ema20_atr",
+                    "macd", "atr_14", "atr_pct", "bb_mid", "bb_bandwidth",
+                    "vol_rel", "regime",
                 )
                 if k in features
             },

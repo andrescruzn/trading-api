@@ -21,11 +21,12 @@ class Account:
     de operación (paper o live). Las credenciales de API se almacenan
     cifradas en `meta['enc_creds']`.
 
-    Modos válidos:    paper | live
+    Modos válidos:    paper | sandbox | live
+    (sandbox = cuenta interna de un agente que opera en la testnet de Binance)
     Estados válidos:  active | suspended
     """
 
-    VALID_MODES = ("paper", "live")
+    VALID_MODES = ("paper", "sandbox", "live")
     VALID_STATUSES = ("active", "suspended")
 
     def __init__(

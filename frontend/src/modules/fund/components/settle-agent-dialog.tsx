@@ -82,7 +82,7 @@ export function SettleAgentDialog({ pool, onClose }: SettleAgentDialogProps) {
 				},
 				onError: (error) =>
 					toast.add({
-						title: 'No pudimos liquidar el agente',
+						title: 'No pudimos liquidar el agente real',
 						description: getErrorMessage(error),
 						type: 'error',
 					}),

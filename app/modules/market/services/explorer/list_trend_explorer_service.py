@@ -40,8 +40,10 @@ class ListTrendExplorerService:
     Reglas:
     - Solo símbolos cuyas velas se descargan solas (`supports_auto_fetch`):
       los demás no podrían tener un agente.
-    - Orden: `score` descendente (alcistas fuertes primero, bajistas al
-      final, porque la app no abre cortos) y, a igual score, `strength`.
+    - Orden por oportunidad: en spot, `score` descendente (alcistas
+      fuertes primero, bajistas al final: en spot no hay cortos); en un
+      perpetuo cuenta la fuerza sin signo (`|score|`), porque una
+      tendencia bajista fuerte se opera en corto. A igual valor, `strength`.
       Los que no tienen datos van al final.
     - Las velas salen de la BD (las trae RefreshExplorerCandlesService).
     - Los datos de 24 h salen del exchange vía `ticker_gateway` (opcional).
@@ -98,4 +100,5 @@ class ListTrendExplorerService:
 def _sort_key(row: TrendRow) -> tuple[int, float, float]:
     if row.metrics is None:
         return (0, 0.0, 0.0)
-    return (1, row.metrics.score, row.metrics.strength)
+    score = abs(row.metrics.score) if row.is_perpetual else row.metrics.score
+    return (1, score, row.metrics.strength)

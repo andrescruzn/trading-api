@@ -462,7 +462,7 @@ class TestRiskGate:
         _buy(service, qty=Decimal("2"))
 
         mocks.risk_gate.check.assert_called_once_with(
-            bot=bot, side="buy", qty=Decimal("2"), reference_price=_LAST_CLOSE
+            bot=bot, side="buy", qty=Decimal("2"), reference_price=_LAST_CLOSE, opens=True
         )
 
 

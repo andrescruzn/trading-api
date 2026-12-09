@@ -4,14 +4,16 @@
 # app/modules/accounts/infrastructure/exchange_client.py
 #
 # PROPÓSITO:
-# - Armar el cliente ccxt de la billetera de la plataforma: con las
-#   credenciales de Binance (órdenes live de M8, saldo de la billetera,
-#   depósitos y retiros del fondo) o sin ellas (precios públicos). Un solo
-#   sitio para leer las credenciales y respetar LIVE_USE_SANDBOX.
+# - Armar el cliente ccxt de una cuenta: con las credenciales de Binance
+#   (órdenes de M8, saldo de la billetera, depósitos y retiros del fondo) o
+#   sin ellas (precios públicos). Un solo sitio para leer las credenciales.
 #
-# CREDENCIALES:
-# - Hay una sola billetera (Binance) y sus credenciales viven en el `.env`
-#   del servidor (BINANCE_API_KEY / BINANCE_API_SECRET), nunca en la BD.
+# CREDENCIALES (viven en el `.env` del servidor, nunca en la BD):
+# - Cuenta `live` (billetera de la plataforma): BINANCE_API_KEY /
+#   BINANCE_API_SECRET, siempre contra producción.
+# - Cuenta `sandbox` (cada agente sandbox tiene la suya):
+#   BINANCE_TESTNET_API_KEY / BINANCE_TESTNET_API_SECRET, contra la testnet
+#   (`set_sandbox_mode`). Así los agentes reales y los sandbox conviven.
 #
 # ERRORES:
 # - `ExchangeClientError(code, mensaje)` hereda de RuntimeError: el
@@ -64,10 +66,10 @@ def resolve_ccxt_id(account: Account, exchange_repo: ExchangeRepository) -> str:
     return ccxt_id
 
 
-def _new_client(ccxt_id: str, config: dict[str, Any]):
+def _new_client(ccxt_id: str, config: dict[str, Any], sandbox: bool = False):
     try:
         client = getattr(ccxt, ccxt_id)({**config, "enableRateLimit": True})
-        if settings.LIVE_USE_SANDBOX:
+        if sandbox:
             client.set_sandbox_mode(True)
     except Exception as e:
         raise ExchangeClientError(
@@ -82,8 +84,29 @@ def platform_credentials_configured() -> bool:
     return bool(settings.BINANCE_API_KEY and settings.BINANCE_API_SECRET)
 
 
+def testnet_credentials_configured() -> bool:
+    """True si el `.env` trae las claves de la testnet (agentes sandbox)."""
+    return bool(settings.BINANCE_TESTNET_API_KEY and settings.BINANCE_TESTNET_API_SECRET)
+
+
 def build_authenticated_client(account: Account, exchange_repo: ExchangeRepository):
-    """Cliente ccxt con las credenciales de la billetera de la plataforma."""
+    """Cliente ccxt autenticado: testnet si la cuenta es `sandbox`, producción si no."""
+    if account.mode == "sandbox":
+        if not testnet_credentials_configured():
+            raise ExchangeClientError(
+                "EXCHANGE_TESTNET_CREDENTIALS_MISSING",
+                "Faltan las claves de la testnet de Binance en el servidor "
+                "(BINANCE_TESTNET_API_KEY y BINANCE_TESTNET_API_SECRET).",
+            )
+        return _new_client(
+            resolve_ccxt_id(account, exchange_repo),
+            {
+                "apiKey": settings.BINANCE_TESTNET_API_KEY,
+                "secret": settings.BINANCE_TESTNET_API_SECRET,
+            },
+            sandbox=True,
+        )
+
     if not platform_credentials_configured():
         raise ExchangeClientError(
             "EXCHANGE_CREDENTIALS_MISSING",
@@ -100,4 +123,6 @@ def build_authenticated_client(account: Account, exchange_repo: ExchangeReposito
 
 def build_public_client(account: Account, exchange_repo: ExchangeRepository):
     """Cliente ccxt sin credenciales (solo datos públicos: precios, mercados)."""
-    return _new_client(resolve_ccxt_id(account, exchange_repo), {})
+    return _new_client(
+        resolve_ccxt_id(account, exchange_repo), {}, sandbox=account.mode == "sandbox"
+    )

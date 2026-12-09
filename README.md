@@ -134,19 +134,17 @@ uv run alembic check                  # ¿los modelos coinciden con la BD? (no e
 
 ## Ejecución
 
-Con el entorno activado:
-
 ```bash
-uvicorn app.main:app --reload
+uv run python -m app.main
 ```
 
-O sin activarlo, usando uv:
+Toma host y puerto del `.env` (`UVICORN_HOST`, `UVICORN_PORT`; por defecto `127.0.0.1:8000`) y recarga sola al guardar cambios en development. La API queda en `http://localhost:8000` (Swagger en `/docs`, rutas en `/api/*`, salud en `/health`). Si cambias `UVICORN_PORT`, ajusta `VITE_API_URL` en `.env.frontend` y reinicia `pnpm dev`.
+
+También puedes arrancarla con uvicorn directamente. uvicorn lee `UVICORN_PORT` / `UVICORN_HOST` del entorno, pero elige el puerto antes de que la app cargue el `.env`; por eso `uv` tiene que cargarlo antes con `--env-file`. Sin `--env-file` arranca en 8000. Para no escribirlo cada vez, define `UV_ENV_FILE=.env` como variable de sistema.
 
 ```bash
-uv run uvicorn app.main:app --reload
+uv run --env-file .env uvicorn app.main:app --reload
 ```
-
-La API queda en `http://localhost:8000` (Swagger en `/docs`, rutas en `/api/*`, salud en `/health`).
 
 En otra terminal, el frontend:
 

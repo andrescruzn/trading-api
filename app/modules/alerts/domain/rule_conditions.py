@@ -88,14 +88,15 @@ class BotPnlSnapshot:
 def bot_pnl_snapshot(perf: Performance, last_price: Decimal | None) -> BotPnlSnapshot:
     """Snapshot desde las métricas de M8 y el último cierre (None = sin precio)."""
     unrealized = _ZERO
-    if perf.open_qty > _ZERO and last_price is not None:
+    # open_qty con signo: en un corto (< 0) gana cuando el precio baja
+    if perf.open_qty != _ZERO and last_price is not None:
         unrealized = (last_price - perf.open_avg_price) * perf.open_qty
 
     total = perf.realized_pnl + perf.open_realized_pnl + unrealized
     peak = max([_ZERO, *(value for _, value in perf.equity_curve)])
     invested = max([
         _ZERO,
-        perf.open_qty * perf.open_avg_price,
+        abs(perf.open_qty) * perf.open_avg_price,
         *(trade.cost for trade in perf.closed_trades),
     ])
     return BotPnlSnapshot(invested=invested, total_pnl=total, peak_pnl=peak)

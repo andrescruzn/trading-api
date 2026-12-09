@@ -9,7 +9,8 @@
 # práctica de cada agente demo; nadie las maneja desde la API.
 #
 # `build_platform_wallet_ensurer(session)` lo usan otros módulos (bots,
-# fondo) para asegurar la billetera sin armar toda la factory.
+# fondo) para asegurar la billetera sin armar toda la factory;
+# `build_live_wallet_checker` y `build_sandbox_checker`, el módulo bots.
 # ======================================================================
 
 from __future__ import annotations
@@ -24,8 +25,13 @@ from app.modules.accounts.infrastructure import (
     SqlAlchemyWalletSnapshotRepository,
 )
 from app.modules.accounts.infrastructure.ccxt_wallet_gateway import CcxtWalletGateway
-from app.modules.accounts.infrastructure.exchange_client import platform_credentials_configured
+from app.modules.accounts.infrastructure.exchange_client import (
+    platform_credentials_configured,
+    testnet_credentials_configured,
+)
 from app.modules.accounts.services.wallet import (
+    CheckLiveWalletService,
+    CheckSandboxService,
     EnsurePlatformWalletService,
     GetWalletService,
     SyncWalletService,
@@ -55,6 +61,23 @@ def build_platform_wallet_ensurer(session: Session) -> EnsurePlatformWalletServi
         exchange_repo=SqlAlchemyExchangeRepository(session),
         owner_resolver=_first_super_admin_id(session),
         base_asset=settings.WALLET_BASE_ASSET,
+    )
+
+
+def build_live_wallet_checker(session: Session) -> CheckLiveWalletService:
+    """Revisión de la billetera antes de crear o iniciar un agente real (módulo bots)."""
+    return CheckLiveWalletService(
+        wallet_repo=SqlAlchemyPlatformWalletRepository(session),
+        ensure=build_platform_wallet_ensurer(session),
+        credentials_configured=platform_credentials_configured(),
+    )
+
+
+def build_sandbox_checker(session: Session) -> CheckSandboxService:
+    """Revisión de la testnet antes de crear o iniciar un agente sandbox (módulo bots)."""
+    return CheckSandboxService(
+        exchange_repo=SqlAlchemyExchangeRepository(session),
+        credentials_configured=testnet_credentials_configured(),
     )
 
 

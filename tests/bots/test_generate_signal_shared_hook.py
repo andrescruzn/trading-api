@@ -69,7 +69,9 @@ class TestNotifySubscribersHook:
         assert bot.share_signals is True
 
     def test_called_for_shared_bot_with_approved_sell(self):
-        analysis = make_analysis_result(entry=50000.0, stop_loss=51000.0, take_profit=48000.0)
+        analysis = make_analysis_result(
+            entry=50000.0, stop_loss=51000.0, take_profit=48000.0, direction="short"
+        )
         service, notify, _ = _make_service(share_signals=True, analysis=analysis)
 
         service.generate(bot_id=1)

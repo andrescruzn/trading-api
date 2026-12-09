@@ -11,7 +11,6 @@ import {
 	MY_SUMMARY_QUERY_KEY,
 } from '@/modules/fund/hooks/use-fund-overview-queries';
 import {
-	ELIGIBLE_AGENTS_QUERY_KEY,
 	PARTICIPATIONS_QUERY_KEY,
 	POOLS_QUERY_KEY,
 	SETTLEMENT_PREVIEW_QUERY_KEY,
@@ -29,7 +28,6 @@ function useInvalidatePools() {
 		Promise.all(
 			[
 				POOLS_QUERY_KEY,
-				ELIGIBLE_AGENTS_QUERY_KEY,
 				SETTLEMENT_PREVIEW_QUERY_KEY,
 				PARTICIPATIONS_QUERY_KEY,
 				LEDGER_QUERY_KEY,

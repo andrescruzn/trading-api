@@ -7,12 +7,18 @@ import {
 	IconPlus,
 	IconX,
 } from '@tabler/icons-react';
-import { getRouteApi, Link } from '@tanstack/react-router';
+import { Link, Navigate, useParams, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { usePageBreadcrumb } from '@/modules/app-shell/hooks/use-page-breadcrumb';
 import { useCanManage } from '@/modules/auth/hooks/use-can-manage';
-import type { Bot, Signal } from '@/modules/bots/api/bots.api';
+import { useHasRole } from '@/modules/auth/hooks/use-has-role';
+import { STAFF_ROLES } from '@/modules/auth/lib/roles';
+import type { Bot, BotMode, Signal } from '@/modules/bots/api/bots.api';
 import { AgentControls } from '@/modules/bots/components/agent-controls';
+import {
+	AgentFundNotice,
+	AgentFundTab,
+} from '@/modules/bots/components/agent-fund-tab';
 import { AgentHistoryTab } from '@/modules/bots/components/agent-history-tab';
 import { AgentMarketTab } from '@/modules/bots/components/agent-market-tab';
 import { AgentPerformanceTab } from '@/modules/bots/components/agent-performance-tab';
@@ -30,7 +36,9 @@ import { SignalsTable } from '@/modules/bots/components/signals-table';
 import { useBotCatalogs } from '@/modules/bots/hooks/use-bot-catalogs';
 import { useUpdateBotMutation } from '@/modules/bots/hooks/use-bots-mutations';
 import { useBotQuery } from '@/modules/bots/hooks/use-bots-queries';
+import { AGENT_ROUTES } from '@/modules/bots/lib/agent-routes';
 import {
+	AGENT_LIST_CRUMBS,
 	describeBot,
 	describeBotMarket,
 	describeBotMoney,
@@ -88,8 +96,6 @@ import {
 	TabsTrigger,
 } from '@/modules/ui/components/tabs';
 import { toast } from '@/modules/ui/components/toast';
-
-const routeApi = getRouteApi('/_app/agents/$agentId');
 
 // Mientras el agente espera sus primeros indicadores, se revisa cada 30 s.
 const PREPARING_REFETCH_MS = 30_000;
@@ -460,20 +466,26 @@ function ConfigTab({ bot }: { bot: Bot }) {
 // Página
 // ======================================================================
 
-export function AgentDetailPage() {
-	const { agentId } = routeApi.useParams();
+/**
+ * Detalle de un agente bajo la ruta de su tipo (`/live-agents/:id`,
+ * `/sandbox-agents/:id` o `/demo-agents/:id`). Si el agente es de otro tipo,
+ * redirige a la ruta correcta.
+ */
+export function AgentDetailPage({ mode }: { mode: BotMode }) {
+	const { agentId } = useParams({ strict: false });
 	const id = Number(agentId);
 	const botQuery = useBotQuery(Number.isInteger(id) && id > 0 ? id : null);
 	const { catalogs } = useBotCatalogs();
 	const [selectedSignal, setSelectedSignal] = useState<Signal | null>(null);
+	// `?tab=fund` llega desde Resumen del fondo
+	const search = useSearch({ strict: false });
+	const [tab, setTab] = useState<string>(search.tab ?? 'signals');
+	const isStaff = useHasRole(STAFF_ROLES);
 	const bot = botQuery.data;
 
-	// Los agentes reales cuelgan de Inicio; los de dinero simulado, de
-	// "Agentes demo".
+	// Cada tipo cuelga de su lista: la ruta ya dice cuál es.
 	usePageBreadcrumb([
-		bot?.mode === 'paper'
-			? { label: 'Agentes demo', href: '/demo-agents' }
-			: { label: 'Inicio', href: '/dashboard' },
+		AGENT_LIST_CRUMBS[mode],
 		{ label: bot ? describeBot(bot) : 'Agente' },
 	]);
 
@@ -494,17 +506,34 @@ export function AgentDetailPage() {
 					title="No pudimos abrir el agente"
 					error={botQuery.error ?? new Error('No encontramos ese agente.')}
 				/>
-				<Button variant="outline" render={<Link to="/dashboard" />}>
+				<Button
+					variant="outline"
+					render={<Link to={AGENT_ROUTES[mode].list} />}
+				>
 					<IconArrowLeft />
-					Volver al inicio
+					Volver a {AGENT_LIST_CRUMBS[mode].label}
 				</Button>
 			</div>
+		);
+	}
+
+	// El agente es de otro tipo: se abre bajo la ruta que le corresponde.
+	if (bot.mode !== mode) {
+		return (
+			<Navigate
+				to={AGENT_ROUTES[bot.mode].detail}
+				params={{ agentId: String(bot.id) }}
+				search={{ tab: search.tab }}
+				replace
+			/>
 		);
 	}
 
 	const strategyName =
 		catalogs.strategies.get(bot.strategy_id) ??
 		`Estrategia #${bot.strategy_id}`;
+	// Solo los reales reciben dinero del fondo; el endpoint es de staff
+	const showFund = bot.mode === 'live' && isStaff;
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -533,14 +562,18 @@ export function AgentDetailPage() {
 				</div>
 			</header>
 
+			{showFund && (
+				<AgentFundNotice bot={bot} onGoToFund={() => setTab('fund')} />
+			)}
 			<PreparingNotice bot={bot} />
 
-			<Tabs defaultValue="signals">
+			<Tabs value={tab} onValueChange={(value) => setTab(String(value))}>
 				<TabsList>
 					<TabsTrigger value="signals">Señales</TabsTrigger>
 					<TabsTrigger value="orders">Órdenes</TabsTrigger>
 					<TabsTrigger value="positions">Posiciones</TabsTrigger>
 					<TabsTrigger value="performance">Rendimiento</TabsTrigger>
+					{showFund && <TabsTrigger value="fund">Fondo</TabsTrigger>}
 					<TabsTrigger value="market">Mercado</TabsTrigger>
 					<TabsTrigger value="config">Configuración</TabsTrigger>
 					<TabsTrigger value="history">Historial</TabsTrigger>
@@ -557,6 +590,11 @@ export function AgentDetailPage() {
 				<TabsContent value="performance" className="pt-2">
 					<AgentPerformanceTab botId={bot.id} />
 				</TabsContent>
+				{showFund && (
+					<TabsContent value="fund" className="pt-2">
+						<AgentFundTab bot={bot} />
+					</TabsContent>
+				)}
 				<TabsContent value="market" className="pt-2">
 					<AgentMarketTab bot={bot} />
 				</TabsContent>

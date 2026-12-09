@@ -18,13 +18,13 @@
 #   TESTNET_SYMBOL=BTC/USDT TESTNET_QTY=0.001 \
 #   uv run python -m scripts.testnet_check --yes
 #
-# - Las claves TESTNET_* se pasan a BINANCE_API_KEY / BINANCE_API_SECRET
-#   solo dentro de este proceso (es lo que lee el cliente de la billetera).
+# - Las claves TESTNET_* se pasan a BINANCE_TESTNET_API_KEY / _SECRET solo
+#   dentro de este proceso (es lo que lee el cliente de una cuenta sandbox).
 #
 # SEGURIDAD:
-# - Fuerza LIVE_USE_SANDBOX y se niega a seguir si el cliente no quedó en
-#   modo sandbox. Las claves deben ser de la testnet (las de producción no
-#   funcionan allí). Sin --yes no envía nada.
+# - Usa una cuenta `sandbox` (va a la testnet) y se niega a seguir si el
+#   cliente no quedó en modo sandbox. Las claves deben ser de la testnet (las
+#   de producción no funcionan allí). Sin --yes no envía nada.
 # ======================================================================
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def _order(order_id: int, side: str, order_type: str, qty: Decimal, **extra) -> 
         side=side,
         type=order_type,
         qty=qty,
-        meta={"symbol": os.environ["TESTNET_SYMBOL"], "mode": "live", "reason": "testnet_check"},
+        meta={"symbol": os.environ["TESTNET_SYMBOL"], "mode": "sandbox", "reason": "testnet_check"},
         **extra,
     )
     # clientOrderId único por corrida para no chocar con pruebas anteriores
@@ -85,11 +85,10 @@ def main() -> int:
         print("Nada enviado. Revisa las variables y vuelve a correr con --yes.")
         return 2
 
-    settings.LIVE_USE_SANDBOX = True
-    settings.BINANCE_API_KEY = os.environ["TESTNET_API_KEY"]
-    settings.BINANCE_API_SECRET = os.environ["TESTNET_API_SECRET"]
+    settings.BINANCE_TESTNET_API_KEY = os.environ["TESTNET_API_KEY"]
+    settings.BINANCE_TESTNET_API_SECRET = os.environ["TESTNET_API_SECRET"]
     qty = Decimal(os.environ["TESTNET_QTY"])
-    account = SimpleNamespace(meta={}, exchange_id=1)
+    account = SimpleNamespace(meta={}, exchange_id=1, mode="sandbox")
     exchange = SimpleNamespace(name=os.environ["TESTNET_EXCHANGE"])
     bot = SimpleNamespace(id=0, account_id=1)
     live = LiveExecutor(account_repo=_Repo(account), exchange_repo=_Repo(exchange))

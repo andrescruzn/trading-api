@@ -7,7 +7,7 @@ Una palabra por concepto. Si la app dice "cuenta" en un lado y "wallet" en otro,
 | Usa | Evita | Notas |
 |---|---|---|
 | **billetera de Binance** | cuenta, wallet, "Mis cuentas" | La única billetera de la plataforma (desde el 2026-10-26 no hay cuentas que crear ni elegir). |
-| **agente real** / **agente demo** | live/paper, modo live/modo paper | En badges: `Real` / `Demo`. El demo opera con "dinero simulado"; el real, con la billetera de Binance. En botones y títulos el real es el agente por defecto y va sin apellido: `Crear agente`, `Nuevo agente`, `Crea tu primer agente`; solo el demo lo lleva (`Crear agente demo`). "Agente real" queda para textos explicativos donde se contrastan los dos. |
+| **agente real** / **agente sandbox** / **agente demo** | live/sandbox/paper, modo live/modo paper, testnet agent | En badges: `Real` / `Sandbox` / `Demo`. El real opera con la billetera de Binance; el sandbox, en la **testnet de Binance** ("saldo ficticio": sus órdenes llegan de verdad a la red de pruebas); el demo, con "dinero simulado" (no llega a Binance). **Toda acción lleva el tipo, también el real** (decisión del 2026-12-09): `Crear agente real`, `Nuevo agente real`, `Crea tu primer agente real`, `Detener agente real`, toasts `Agente real creado` / `Agente real iniciado` / `No pudimos pausar el agente real`, `Asignar dinero al agente real`; igual con `sandbox` y `demo`. En el front se arma con `agentNoun(mode)` / `agentNounTitle(mode)` (`bots/lib/bots-labels.ts`), nunca a mano. Menú: **Inicio** (resumen), **Agentes reales**, **Agentes sandbox**, **Agentes demo**. |
 | **exchange** | bróker (para cripto), plataforma | Bróker solo cuando el tipo es `broker`. |
 | **símbolo** | par, ticker, activo (para el registro) | El registro `BTC/USDT`. "Activo" = base o cotización (`BTC`, `USDT`). |
 | **vela** | candle, barra | "Velas OHLCV" en títulos; "vela" en texto. |
@@ -16,7 +16,8 @@ Una palabra por concepto. Si la app dice "cuenta" en un lado y "wallet" en otro,
 | **conjunto de indicadores** | feature set (en pantalla) | Grupo de indicadores que usa un agente: **Completo**, **Tendencia**, **Rango**. |
 | **régimen** | tendencia (para el concepto general) | Valores: **Tendencia alcista**, **Tendencia bajista**, **Lateral**. |
 | **estrategia** | setup, sistema | |
-| **señal** | alerta (para BUY/SELL/HOLD) | Acciones: **Compra**, **Venta**, **Mantener**. |
+| **señal** | alerta (para BUY/SELL/HOLD) | Acciones: **Compra**, **Venta**, **Mantener**. Una venta que abre un corto (perpetuos) es **Venta en corto**. |
+| **venta en corto** / **corto** | short, posición vendida | Abrir una posición que gana si el precio baja. Solo en **perpetuos** (1x). Su contraria es **largo** (compra). En la posición: **Largo** / **Corto**. |
 | **entrada** / **stop loss** / **take profit** | SL/TP sueltos en texto corrido | En tablas compactas sí: `Entrada`, `SL`, `TP`. |
 | **riesgo/beneficio** | R:R, RR (en texto corrido) | En tablas: `R/R`. Formato `2,4:1`. |
 | **tamaño de posición** | lotaje, size | |

@@ -69,7 +69,7 @@ class SyncFundingService:
         report = FundingSyncReport()
         bots = self._bot_repo.list_by_statuses(["running", "paused", "stopped", "error"])
         for bot in bots:
-            if bot.mode != "live" or bot.account_id is None:
+            if not bot.uses_exchange() or bot.account_id is None:
                 continue
             symbol = self._symbol_repo.get_by_id(bot.symbol_id)
             if symbol is None or not is_perpetual(symbol.symbol):

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from app.common.contracts import ServiceResult
 from app.modules.accounts.domain.account_repository import AccountRepository
+from app.modules.bots.domain.bot_entity import Bot
 from app.modules.bots.domain.bot_repository import BotRepository
 from app.modules.bots.services.bots.bot_access import find_accessible_bot
 from app.modules.orders.domain.order_entity import Order
@@ -65,7 +66,8 @@ class CancelOrderService:
         if bot is None:
             return ServiceResult.fail(code="ORDER_NOT_FOUND", http_status=404)
 
-        if order.status not in _CANCELABLE or order.meta.get("mode", bot.mode) != "live":
+        sent_to_exchange = order.meta.get("mode", bot.mode) in Bot.EXCHANGE_MODES
+        if order.status not in _CANCELABLE or not sent_to_exchange:
             return ServiceResult.fail(
                 code="ORDER_NOT_CANCELABLE",
                 http_status=409,

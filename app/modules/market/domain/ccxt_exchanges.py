@@ -45,8 +45,7 @@ def is_perpetual(symbol: str | None) -> bool:
     """
     True si el símbolo unificado de ccxt es un contrato (`BASE/QUOTE:SETTLE`).
 
-    En live un contrato se opera en número de contratos, con apalancamiento
-    y posiciones cortas; la ejecución live solo sabe de spot long-only, así
-    que estos símbolos quedan restringidos a paper.
+    Los perpetuos se operan a 1x y margen aislado, en largo y en corto
+    (el corto solo existe aquí: en spot no se vende lo que no se tiene).
     """
     return bool(symbol) and ":" in symbol

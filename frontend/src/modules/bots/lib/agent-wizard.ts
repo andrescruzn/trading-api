@@ -6,12 +6,15 @@ import type { Strategy } from '@/modules/strategies/api/strategies.api';
 const MAX_RISK_FRACTION = 0.01;
 
 /**
- * Claves de indicadores que piden las reglas de una estrategia. Igual que
- * `rule_keys` del backend: el `indicator` y, si `value` es texto no
- * numérico, el indicador contra el que se compara (`ema_20 > ema_50`).
+ * Claves de indicadores que necesita una estrategia. Igual que `rule_keys`
+ * + `level_feature_keys` del backend: el `indicator` de cada regla y, si
+ * `value` es texto no numérico, el indicador contra el que se compara
+ * (`ema_20 > ema_50`); además el ATR para el SL/TP y la banda media si el
+ * take profit apunta a ella.
  */
 function strategyRuleKeys(strategy: Strategy): Set<string> {
-	const keys = new Set<string>();
+	const keys = new Set<string>(['atr_14']);
+	if (strategy.parameters.tp_target === 'bb_mid') keys.add('bb_mid');
 	for (const rule of strategy.parameters.rules ?? []) {
 		if (typeof rule.indicator === 'string') keys.add(rule.indicator);
 		const value = rule.value;

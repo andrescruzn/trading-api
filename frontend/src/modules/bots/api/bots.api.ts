@@ -5,8 +5,11 @@ import type { PageParams, Paginated } from '@/modules/shared/types/api';
 // Tipos (reflejan el JSON del backend tal cual, en snake_case)
 // ======================================================================
 
-/** `live` = agente real (billetera de Binance) · `paper` = agente demo (dinero simulado). */
-type BotMode = 'paper' | 'live';
+/**
+ * `live` = agente real (billetera de Binance) · `sandbox` = testnet de Binance
+ * (órdenes de verdad con saldo ficticio) · `paper` = agente demo (dinero simulado).
+ */
+type BotMode = 'paper' | 'sandbox' | 'live';
 type BotStatus = 'running' | 'stopped' | 'paused' | 'error';
 type BotTransition = 'start' | 'pause' | 'stop';
 
@@ -150,6 +153,7 @@ type SignalRejectionReason =
 	| 'REGIME_MISMATCH'
 	| 'RULES_NOT_MET'
 	| 'LLM_REJECTED'
+	| 'LEVELS_UNAVAILABLE'
 	| 'INCONSISTENT_LEVELS'
 	| 'ENTRY_TOO_FAR'
 	| 'RR_RATIO_TOO_LOW';
@@ -166,6 +170,8 @@ type SignalRuleDetail = {
 type SignalReasons = {
 	decision?: 'APPROVED' | 'REJECTED';
 	rejection_reason?: SignalRejectionReason | string | null;
+	/** Dirección de la estrategia: `long` (compra) o `short` (venta en corto, perpetuos). */
+	direction?: 'long' | 'short' | null;
 	reasoning?: string;
 	regime_check_passed?: boolean;
 	rules_check_passed?: boolean;

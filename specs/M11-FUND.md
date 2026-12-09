@@ -14,7 +14,7 @@
 | Lo usan | [M7](M07-BOTS-SIGNALS.md) (regla del 1 % sobre el capital del agente) y [M8](M08-ORDERS-EXECUTION.md) (drawdown del RiskGate) vía `FundCapitalPort`. Reemplazó a [M10](M10-BILLING.md) (retirado en la F6) |
 | Prefijo API | `/api/fund/settings`, `/api/fund/deposits`, `/api/fund/me`, `/api/fund/participants`, `/api/fund/agents`, `/api/fund/allocations`, `/api/fund/redemptions`, `/api/fund/fees`, `/api/fund/commission-shares`, `/api/fund/commissions`, `/api/fund/withdrawals`, `/api/fund/overview` |
 | Frontend | `frontend/src/modules/fund` |
-| Última revisión | 2026-11-26 |
+| Última revisión | 2026-12-09 (capital del agente con cortos de perpetuos: lo abierto con signo; no se liquida con un corto abierto) |
 
 ## Descripción
 
@@ -55,11 +55,11 @@ Hash routing: la URL real es `/#/<ruta>`.
 
 **Staff (super admin y socio; el socio sin acciones):**
 - `/#/admin/fund` — **Resumen del fondo** (F6, primera de Administración → Fondo): tarjetas Billetera / En agentes / Retiros por pagar / Depósitos por resolver, **Conciliación** (con "Todo cuadra" o la causa probable), saldos de las personas, capital por agente y ganancias de propietarios y socios. El inversor no la ve.
-- `/#/admin/fund-agents` — **Agentes del fondo** (Administración → Fondo): agente, estado, valor de unidad, saldo liquidado, capital hoy, participantes, en cola y última liquidación; **Abrir agente al fondo**.
-- `/#/admin/fund-agents/:poolId` — detalle: tarjetas (capital hoy, saldo liquidado, valor de unidad, participantes), pestañas Participantes (unidades, participación, aportó, vale), En cola (Cancelar), **Salidas en cola** (F5, Anular) y Liquidaciones (F5: salió y comisión); **Asignar dinero** y **Liquidar** (vista previa: saldo anterior, resultado, NAV, quién sale con valor, comisión, neto y desglose, salidas que esperan la permanencia, quién entra, comisiones en otra moneda y lo que impide liquidar).
+- ~~`/#/admin/fund-agents`~~ — **Agentes del fondo** se retiró del menú el 2026-12-01: la lista de agentes con su capital está en **Resumen del fondo** (`/#/admin/fund`, cada agente enlaza a su pestaña Fondo) y abrir un agente al fondo se hace desde su detalle. `/#/admin/fund-agents` y `/#/admin/fund-agents/:poolId` redirigen a `/#/admin/fund`.
+- `/#/live-agents/:id` → pestaña **Fondo** (desde 2026-12-01; agentes reales, staff; `?tab=fund` la abre directo): todo el fondo del agente (`PoolPanel`); sin pool, **Abrir al fondo** o el motivo. Aviso **Sin dinero asignado** en la cabecera del agente — [M7](M07-BOTS-SIGNALS.md). Contenido: tarjetas (capital hoy, saldo liquidado, valor de unidad, participantes), pestañas Participantes (unidades, participación, aportó, vale), En cola (Cancelar), **Salidas en cola** (F5, Anular) y Liquidaciones (F5: salió y comisión); **Asignar dinero** y **Liquidar** (vista previa: saldo anterior, resultado, NAV, quién sale con valor, comisión, neto y desglose, salidas que esperan la permanencia, quién entra, comisiones en otra moneda y lo que impide liquidar).
 - `/#/admin/withdrawals` — **Retiros** (F5, Administración → Fondo): filtros por estado (por defecto "Por enviar") y persona; **Registrar envío** (red, dirección, memo y monto con copiar; txid con **Buscar en Binance**, que muestra estado, enviado, comisión y si fue a la dirección; recibido y comisión a mano si Binance no lo muestra; nota y comprobante opcional) y **Rechazar** (motivo); en los enviados, **Adjuntar / Cambiar comprobante** y descargarlo.
 - `/#/admin/commissions` — **Comisiones** (F5): tabla de comisión (Publicar / Cambiar, hasta 10 tramos), reparto entre super admin y socios (Definir / Cambiar, suma 100 %) y comisiones recibidas por persona.
-- `/#/admin/deposits` — **Depósitos** (Administración → Fondo): pestaña Solicitudes con filtros por estado (por defecto "En revisión") y persona, Confirmar (monto + nota) y Rechazar (motivo); pestaña **Sin reclamar** con Asignar; "Verificar ahora".
+- `/#/admin/deposits` — **Depósitos** (Administración → Fondo): pestaña Solicitudes con filtros por estado (por defecto "Todos los estados") y persona, Confirmar (monto + nota) y Rechazar (motivo); pestaña **Sin reclamar** con Asignar; "Verificar ahora".
 - `/#/admin/participants` — **Participantes**: cada persona con cuenta y sus saldos, totales del fondo, panel lateral de movimientos y "Devolver" (solo si tiene saldo pendiente).
 - `/#/admin/fund-settings` — **Ajustes del fondo**: redes de depósito ("Cambiar redes": en live casillas con las redes del exchange; en práctica, red y dirección a mano) y reglas (permanencia mínima, tope de confirmación automática, vencimiento).
 
@@ -73,7 +73,7 @@ Hash routing: la URL real es `/#/<ruta>`.
 - ✅ REST `/api/fund/*` (18 endpoints) y páginas Mi saldo, Depósitos, Participantes y Ajustes del fondo
 - ✅ (F4, 2026-10-23) Tablas `agent_pools`, `agent_settlements`, `unit_lots`, `allocation_orders` + CHECK de `ledger_entries` con `allocation` (migración `521b4d0aac1b`)
 - ✅ Abrir un agente al fondo, cola de asignaciones, liquidación con vista previa y lotes; `FundCapitalPort` (1 % y drawdown sobre el capital del agente)
-- ✅ Páginas Agentes del fondo (lista y detalle) y Mis agentes en Mi saldo
+- ✅ Páginas Agentes del fondo (lista y detalle) y Mis agentes en Mi saldo (desde 2026-12-01 el detalle es la pestaña Fondo del agente y la lista vive en Resumen del fondo)
 - ✅ (F5, 2026-10-23) Tablas `fee_schedules`, `commission_share_versions`, `redemption_requests`, `settlement_redemptions`, `commission_credits`, `payout_methods`, `withdrawal_requests`; columnas `redeemed_amount`, `units_redeemed`, `fees_total` en `agent_settlements`; CHECK de `ledger_entries` con `redemption`, `fee`, `commission`, `withdrawal` (migración `a159e69da372`)
 - ✅ Dominio puro `commission.py` (`tiered_fee`, `split_commission`, `valid_tiers`, `valid_shares`) y salidas en `plan_settlement` (FIFO + permanencia)
 - ✅ Salidas en cola aplicadas en la liquidación, comisión escalonada versionada, reparto versionado, medios de pago cifrados con espera de 48 h, retiros con pago manual (COP, tasa, referencia)
@@ -106,6 +106,8 @@ Hash routing: la URL real es `/#/<ruta>`.
 | **`FundCapitalPort`** en el dominio de bots; lo implementa `AgentCapitalService` y lo inyectan los providers de bots y orders (import diferido) | El 1 % y el drawdown usan el capital del agente sin que bots/orders importen el módulo fund (sin ciclos) | Importar fund desde bots |
 | Flujo de caja con **funding** (2026-10-26): `CashFlow.net = ventas − compras − comisiones + funding` de `funding_payments` desde `last_funding_id`; al abrir un pool el cursor arranca en el funding de hoy | Con perpetuos a 1x el funding es dinero real que entra o sale del agente | Ignorarlo (la conciliación descuadraría) |
 | Capital para el 1 % = equity liquidada + flujo desde entonces + lo abierto **a costo** | No depende del precio del momento; una pérdida reduce el tamaño de inmediato | Solo la equity liquidada (no ve las pérdidas) · marcar a mercado |
+| **Lo abierto con signo** (`AgentCapitalService.open_cost`, 2026-12-09): suma `qty × avg_price` de las posiciones con `qty != 0`; un largo suma (activo) y un corto de perpetuo resta (deuda: la venta que lo abrió ya sumó esa caja al flujo) | Sin el signo, abrir un corto inflaría el capital del agente con el dinero de la venta y el 1 % crecería solo por abrirlo | Contar solo los largos (`qty > 0`, lo de antes) |
+| **No se liquida con ninguna posición abierta**, larga o corta (`SettleAgentService`: `open_cost != 0`) | La liquidación necesita el agente plano para que el flujo de caja sea la equity real | Bloquear solo los largos (`> 0`): un corto abierto pasaba la liquidación con el dinero de la venta como si fuera ganancia |
 | Agente sobre la billetera **sin pool = capital 0** (decisión del usuario) | Nadie arriesga el dinero de todos por fuera de la contabilidad del fondo | Que use el saldo libre de la billetera |
 | Comisiones en la moneda base del par no se restan (ya se reflejan en lo que se vende); en otra moneda (BNB) se informan sin valorar | Evita restar dos veces; lo no valorado queda visible | Valorar BNB a precio de mercado |
 | Liquidación con **UPDATE condicional** del pool (`last_fill_id` y liquidación anterior esperados) | Dos liquidaciones simultáneas no suman dos veces el resultado | Bloqueo pesimista |
@@ -135,7 +137,7 @@ Hash routing: la URL real es `/#/<ruta>`.
 | Conciliación con el capital de los agentes **a costo** y la billetera **a mercado** | Es exacta cuando los agentes están liquidados y sin posiciones; la diferencia restante explica lo abierto | Marcar a mercado las posiciones de cada agente |
 | M10 se borra **sin migrar datos** (decisión del usuario: BD de desarrollo) | El fondo común cubre inversores, comisiones y aportes | Migrar a asientos de apertura |
 | El socio puede pedir salidas y retiros **suyos** y gestionar sus medios de pago (`read_only_policy.py`) | Solo lectura sobre el sistema, pero también es participante | Socio sin dinero propio |
-| **Solo agentes reales en el fondo** (2026-10-26): un agente demo (`paper`) tiene su propia cuenta de práctica, así que nunca cumple `bot.account_id == billetera` y no aparece al abrir un agente al fondo. La billetera se asegura sola al resolverla (`WalletContextResolver` recibe `ensure_wallet`) | Los demo simulan con un monto propio y no deben tocar el dinero de nadie | Exigir `mode == live` aparte (equivalente: todo real está sobre la billetera) |
+| **Solo agentes reales en el fondo** (2026-10-26; sandbox desde 2026-12-01): un agente demo (`paper`) o sandbox (`sandbox`, testnet) tiene su propia cuenta interna, así que nunca cumple `bot.account_id == billetera` y no aparece al abrir un agente al fondo. La billetera se asegura sola al resolverla (`WalletContextResolver` recibe `ensure_wallet`) | Los demo simulan con un monto propio y no deben tocar el dinero de nadie | Exigir `mode == live` aparte (equivalente: todo real está sobre la billetera) |
 
 ## Avance
 
@@ -161,7 +163,7 @@ Hash routing: la URL real es `/#/<ruta>`.
 | Media | Avisar a los dos super admin de cada cambio de la tabla de comisión o del reparto (R4) | S |
 | Media | Test que compruebe el 403 del socio en todas las rutas de escritura (R13) | S |
 | Baja | Calendario de liquidaciones (p. ej. el día 1 de cada mes) visible para los inversores (R6) | S |
-| Media | Prueba de punta a punta en la testnet de Binance (`LIVE_USE_SANDBOX=true`; desde el 2026-10-26 la billetera ya no puede ser paper) (plan: invitar, depositar, asignar, operar, liquidar con salida, pagar, conciliar ≈ 0, revisar socio e inversor) | M |
+| Media | Prueba de punta a punta del fondo (desde el 2026-12-01 ya no hay modo testnet del fondo: `LIVE_USE_SANDBOX` se quitó y los agentes sandbox no entran al fondo; hacerla en producción con montos mínimos) (plan: invitar, depositar, asignar, operar, liquidar con salida, pagar, conciliar ≈ 0, revisar socio e inversor) | M |
 | Media | Conciliación con las posiciones abiertas a precio de mercado (hoy a costo) | M |
 | Baja | Preferencias de avisos por persona (canal y tipos) | S |
 | Baja | Registrar direcciones de origen por persona para detectar envíos de terceros | M |
@@ -226,9 +228,8 @@ Gateway ([M4](M04-ACCOUNTS-PORTFOLIO.md)): `WalletGateway.fetch_deposits`, `fetc
 | GET | `/api/fund/me/balances` · `/api/fund/me/ledger` | sesión | Lo propio |
 | GET | `/api/fund/participants` · `/api/fund/participants/{id}/ledger` | staff | |
 | POST | `/api/fund/participants/{id}/refunds` | super admin | `{amount, reason}`; 409 `FUND_REFUND_EXCEEDS_PENDING` |
-| GET | `/api/fund/agents` | staff | Pools con agente, capital estimado, cola, participantes |
-| GET | `/api/fund/agents/eligible` | super admin | Agentes de la billetera con par en USDT y sin pool |
 | POST | `/api/fund/agents` | super admin | `{bot_id}`; 422 `FUND_BOT_NOT_ON_WALLET` / `FUND_BOT_WRONG_QUOTE`, 409 `FUND_POOL_EXISTS` |
+| GET | `/api/fund/agents/by-bot/{bot_id}` | staff | `{pool, can_open, open_block_msg}`: el detalle del pool del agente o, sin pool, si se puede abrir (pestaña Fondo del agente; `AgentPoolsService.by_bot`, 2026-12-01) |
 | GET | `/api/fund/agents/{pool_id}` | staff | + `participants_detail`, `queued`, `settlements` |
 | POST | `/api/fund/agents/{pool_id}/allocations` | super admin | `{user_id, amount, source_bucket}`; 409 `FUND_ALLOCATION_EXCEEDS_BALANCE` |
 | POST | `/api/fund/allocations/{id}/cancel` | super admin | Solo `queued` |
@@ -264,7 +265,7 @@ Gateway ([M4](M04-ACCOUNTS-PORTFOLIO.md)): `WalletGateway.fetch_deposits`, `fetc
 ### Frontend (`frontend/src/modules/fund/`)
 - `api/fund.api.ts`; `hooks/use-fund-queries.ts` (relee cada 60 s), `hooks/use-fund-mutations.ts`; `lib/fund-labels.ts`, `lib/fund-forms.ts`.
 - Componentes: `copy-text`, `deposit-instructions`, `deposit-form-dialog`, `deposit-requests-table`, `ledger-table`, `deposit-decision-dialogs` (confirmar, rechazar, anular), `assign-unclaimed-dialog`, `refund-dialog`, `fund-settings-form`, `deposit-networks-dialog`.
-- Páginas: `my-fund.tsx`, `admin-deposits.tsx`, `admin-participants.tsx`, `admin-fund-settings.tsx`, `admin-fund-agents.tsx`, `admin-fund-agent-detail.tsx`; rutas `routes/_app/my-fund.lazy.tsx`, `routes/_app/admin/{deposits,participants,fund-settings}.lazy.tsx` y `routes/_app/admin/fund-agents/{index,$poolId}.lazy.tsx`.
+- Páginas: `my-fund.tsx`, `admin-deposits.tsx`, `admin-participants.tsx`, `admin-fund-settings.tsx`; `components/pool-panel.tsx` (`PoolPanel`, lo usa `bots/components/agent-fund-tab.tsx`); rutas `routes/_app/my-fund.lazy.tsx`, `routes/_app/admin/{deposits,participants,fund-settings}.lazy.tsx` y `routes/_app/admin/fund-agents/{index,$poolId}.tsx` (solo redirigen a `/admin/fund` desde 2026-12-01; fuera `admin-fund-agents.tsx`, `admin-fund-agent-detail.tsx` y `open-pool-dialog.tsx`). Fuera también `GET /api/fund/agents` y `GET /api/fund/agents/eligible` (y `AgentPoolsService.eligible()`): la lista de agentes sale de `GET /api/fund/overview` y si un agente se puede abrir lo dice `by-bot`.
 - F4: `hooks/use-fund-pools-queries.ts`, `hooks/use-fund-pools-mutations.ts`; componentes `open-pool-dialog`, `queue-allocation-dialog`, `settle-agent-dialog`, `participations-table`.
 - F5: `api/fund-payouts.api.ts`, `hooks/use-fund-payouts-queries.ts` (los datos del medio de pago con `gcTime: 0`), `hooks/use-fund-payouts-mutations.ts`, `lib/fund-payouts-labels.ts`; componentes `redemption-dialog`, `redemptions-tables`, `fee-tables`, `fee-schedule-dialog`, `commission-shares-dialog`, `payout-method-dialog`, `payout-methods-table`, `withdrawal-dialog`, `withdrawals-table`, `withdrawal-decision-dialogs` (pagar, rechazar, anular); páginas `admin-withdrawals.tsx`, `admin-commissions.tsx` (rutas `routes/_app/admin/{withdrawals,commissions}.lazy.tsx`).
 - F6: `api/fund-overview.api.ts` (resumen, mis ganancias, comprobante, libro completo para el CSV), `hooks/use-fund-overview-queries.ts`, `lib/fund-files.ts` (archivo → base64, descarga del comprobante, CSV con `;` y BOM), componente `receipt-controls` (campo, descarga, adjuntar); página `admin-fund-overview.tsx` (ruta `routes/_app/admin/fund.lazy.tsx`).
@@ -282,6 +283,7 @@ Gateway ([M4](M04-ACCOUNTS-PORTFOLIO.md)): `WalletGateway.fetch_deposits`, `fetc
 - **Agentes de la billetera sin pool no generan señales** (`AGENT_NO_FUND_CAPITAL`): hay que abrirlos al fondo, asignarles dinero y liquidarlos una vez.
 - **Órdenes manuales** sobre un agente del fondo cuentan en su resultado; sobre uno sin participantes bloquean la liquidación (equity sin dueño).
 - **Comisión en la moneda base del par** (Binance sin BNB cobra la compra en BTC): la posición puede quedar con un residuo que bloquea la liquidación por "posición abierta".
+- **Cortos y liquidación (2026-12-09):** un agente con un corto abierto no se liquida ("posición abierta"), igual que con un largo; hay que cerrarlo antes. Mientras está abierto, el capital del agente = flujo (con el dinero de la venta) − costo del corto: no crece por abrirlo. Lo mismo aplica a la conciliación: el corto se cuenta a costo, no a mercado.
 - **Porcentajes en la API:** la BD guarda fracciones (0,5 = 50 %); la API los manda en % con `_pct`, que usa `format(..., "f")` porque `Decimal.normalize()` deja exponentes (`2E+2`) que la UI no entiende.
 - **Liquidar con salidas en cola sin tabla de comisión o sin reparto** queda bloqueado: primero publicar ambos en Comisiones.
 - **Dirección de retiro nueva:** 48 h sin poder usarla; conviene registrarla antes de pedir la salida.
@@ -355,3 +357,5 @@ Lista de verificación (todo debe estar en ✅ antes del primer depósito de un 
 - **2026-10-23** — Fix: Comisiones y Mi saldo se caían si aún no había tabla de comisión (`data: []` tomado como tabla); `getFeeSchedule` normaliza `[]` a `null`.
 - **2026-10-26** — **Billetera única de Binance y agentes demo:** `WalletContextResolver` asegura la billetera ([M4](M04-ACCOUNTS-PORTFOLIO.md)) antes de resolverla y el gateway ya no recibe `CredentialsCipher` (las credenciales están en el `.env`). Solo los agentes reales pueden abrirse al fondo; los demo ([M7](M07-BOTS-SIGNALS.md)) operan dinero simulado. Las ramas de billetera de práctica quedan sin uso (ver Posibles mejoras).
 - **2026-11-26** — Avisos del fondo: el correo y Telegram respetan los interruptores de Notificaciones ([M12](M12-NOTIFICATIONS.md)); el token sale de la BD.
+- **2026-12-01** — **Fondo dentro del agente:** pestaña **Fondo** en el detalle de cada agente real (abrir al fondo, asignar dinero, en cola, salidas, liquidar) (`PoolPanel`); `GET /api/fund/agents/by-bot/{bot_id}`. Se retira **Agentes del fondo** del menú: Resumen del fondo enlaza cada agente a su pestaña Fondo (`/#/agents/:id?tab=fund`) y las URLs viejas redirigen a `/#/admin/fund`; se borran `GET /api/fund/agents` y `GET /api/fund/agents/eligible`. Se quita el modo testnet del fondo (`WalletContext.sandbox`, `LIVE_USE_SANDBOX`): los agentes sandbox de [M7](M07-BOTS-SIGNALS.md) operan la testnet con monto propio y no entran al fondo.
+- **2026-12-09** — **Cortos de perpetuos en el capital del agente** ([M8](M08-ORDERS-EXECUTION.md)): `AgentCapitalService.open_cost` lleva signo (`qty != 0`; un corto es deuda y resta lo que la venta sumó al flujo, así abrirlo no infla el capital ni el 1 %); `SettleAgentService` bloquea la liquidación con cualquier posición abierta (`open_cost != 0`, antes `> 0`). Sin tests en `tests/fund/`.

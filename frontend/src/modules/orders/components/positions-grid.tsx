@@ -79,10 +79,22 @@ export function PositionsGrid({
 					icon={
 						position.is_flat ? (
 							<Badge variant="outline">Sin exposición</Badge>
-						) : undefined
+						) : position.direction === 'short' ? (
+							<Badge variant="destructive">Corto</Badge>
+						) : (
+							<Badge
+								variant="outline"
+								className="border-chart-1/40 text-chart-1"
+							>
+								Largo
+							</Badge>
+						)
 					}
 					value={
-						<span className="font-mono">{formatNumber(position.qty)}</span>
+						// La cantidad llega con signo (corto < 0): se muestra sin él
+						<span className="font-mono">
+							{formatNumber(Math.abs(toNumber(position.qty) ?? 0))}
+						</span>
 					}
 					hint={
 						<div className="flex w-full flex-col gap-1">

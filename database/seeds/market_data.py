@@ -7,13 +7,15 @@
 # - Catálogos del Módulo 2 (Market Data): exchanges, timeframes y símbolos.
 #
 # NOTAS:
-# - 1 exchange (Binance, el único de la plataforma), 14 timeframes y 31
-#   símbolos: 18 cripto spot, PAXG (oro tokenizado) y 12 perpetuos TradFi
-#   (metales, materias primas, ETFs y acciones).
-# - Perpetuos TradFi: símbolo unificado de ccxt `XAU/USDT:USDT` (base/quote
-#   :settle). Cotizan 24/7 y siguen el precio del activo real; ccxt elige
-#   el mercado por el símbolo, así que se descargan con el mismo código que
-#   el spot. Solo en paper: no se ejecutan en live (ver `is_perpetual`).
+# - 1 exchange (Binance, el único de la plataforma), 14 timeframes y 34
+#   símbolos: 18 cripto spot, PAXG (oro tokenizado), 3 perpetuos cripto
+#   (BTC, ETH, SOL) y 12 perpetuos TradFi (metales, materias primas, ETFs
+#   y acciones).
+# - Perpetuos: símbolo unificado de ccxt `XAU/USDT:USDT` (base/quote
+#   :settle). Cotizan 24/7; ccxt elige el mercado por el símbolo, así que
+#   se descargan con el mismo código que el spot. Se operan a 1x, en largo
+#   y en corto (ver `is_perpetual` y M8). Los perpetuos cripto existen para
+#   las estrategias en corto: `BTC/USDT` (spot) solo compra.
 # - Ojo: `SPX/USDT:USDT` es la memecoin SPX6900, no el S&P 500.
 # - Los exchanges que se sembraban antes (Bybit, Kraken, Coinbase,
 #   Bitget, OKX, TradingView) los desactiva la migración "m02 solo
@@ -73,6 +75,10 @@ SYMBOLS: dict[str, list[tuple[str, str, str, str]]] = {
         ("PAXG/USDT", "PAXG", "USDT", "metal"),
         *_perpetuals(
             [
+                # Cripto: permiten vender en corto (el spot no)
+                ("BTC", "crypto"),
+                ("ETH", "crypto"),
+                ("SOL", "crypto"),
                 ("XAU", "metal"),       # oro
                 ("XAG", "metal"),       # plata
                 ("XPT", "metal"),       # platino

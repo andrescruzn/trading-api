@@ -9,7 +9,10 @@ import type { FeatureSet } from '@/modules/features/api/features.api';
 import { INDICATOR_GROUP_LABELS } from '@/modules/features/lib/features-labels';
 import { regimeLabel } from '@/modules/features/lib/regime';
 import type { Strategy } from '@/modules/strategies/api/strategies.api';
-import { strategyTypeLabel } from '@/modules/strategies/lib/strategies-labels';
+import {
+	strategyDirection,
+	strategyTypeLabel,
+} from '@/modules/strategies/lib/strategies-labels';
 import { Badge } from '@/modules/ui/components/badge';
 import { Skeleton } from '@/modules/ui/components/skeleton';
 
@@ -101,6 +104,11 @@ export function StrategyStep({
 												? regimeLabel(params.regime_required)
 												: 'Cualquier régimen'}
 										</Badge>
+										{strategyDirection(params) === 'short' && (
+											<Badge variant="destructive">
+												Venta en corto · perpetuos
+											</Badge>
+										)}
 									</span>
 								}
 							/>

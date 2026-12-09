@@ -118,7 +118,7 @@ export function DepositNetworksDialog({
 					<DialogDescription>
 						{isLive
 							? `Por qué redes se puede enviar ${asset} a la billetera. La dirección de cada una se lee del exchange al guardar.`
-							: 'Billetera de práctica: escribe la red y una dirección de prueba. En una billetera live la dirección se lee del exchange.'}
+							: 'Modo de prueba: escribe la red y una dirección de prueba. Con la billetera real, la dirección se lee de Binance.'}
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody>

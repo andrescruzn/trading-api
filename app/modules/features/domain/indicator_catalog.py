@@ -25,9 +25,9 @@ from typing import Any
 # Grupo de indicadores → claves que produce en `candle_features.features`
 INDICATOR_GROUPS: dict[str, tuple[str, ...]] = {
     "rsi": ("rsi_14",),
-    "ema": ("ema_20", "ema_50", "ema_200"),
+    "ema": ("ema_20", "ema_50", "ema_200", "dist_ema20_atr"),
     "macd": ("macd", "macd_signal", "macd_hist"),
-    "atr": ("atr_14",),
+    "atr": ("atr_14", "atr_pct"),
     "bbands": ("bb_upper", "bb_mid", "bb_lower", "bb_bandwidth"),
     "vol_rel": ("vol_rel",),
 }

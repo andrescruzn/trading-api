@@ -5,10 +5,11 @@ import {
 	IconLoader2,
 	IconRocket,
 } from '@tabler/icons-react';
-import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+import { useWalletQuery } from '@/modules/accounts/hooks/use-wallet-queries';
 import { usePageBreadcrumb } from '@/modules/app-shell/hooks/use-page-breadcrumb';
 import type { BotMode } from '@/modules/bots/api/bots.api';
 import { MoneyStep } from '@/modules/bots/components/agent-wizard/money-step';
@@ -20,6 +21,7 @@ import {
 	useCreateBotMutation,
 	useTransitionBotMutation,
 } from '@/modules/bots/hooks/use-bots-mutations';
+import { AGENT_ROUTES } from '@/modules/bots/lib/agent-routes';
 import {
 	defaultAgentName,
 	isFeatureSetCompatible,
@@ -27,6 +29,11 @@ import {
 	strategyRiskFraction,
 	strategyTimeframe,
 } from '@/modules/bots/lib/agent-wizard';
+import {
+	AGENT_LIST_CRUMBS,
+	agentNoun,
+	agentNounTitle,
+} from '@/modules/bots/lib/bots-labels';
 import { useFeatureSetsQuery } from '@/modules/features/hooks/use-features-queries';
 import { INDICATOR_GROUP_LABELS } from '@/modules/features/lib/features-labels';
 import {
@@ -66,7 +73,7 @@ const agentSchema = z.object({
 	symbol_id: requiredSelectField('Elige qué quieres operar'),
 	strategy_id: requiredSelectField('Elige una estrategia'),
 	feature_set_id: requiredSelectField('Elige un conjunto de indicadores'),
-	// Solo los agentes demo llevan monto (ver `agentSchemaFor`).
+	// Solo los agentes sandbox y demo llevan monto (ver `agentSchemaFor`).
 	demo_capital: z.string(),
 	name: z
 		.string()
@@ -80,7 +87,10 @@ const agentSchema = z.object({
 type AgentFormInput = z.input<typeof agentSchema>;
 type AgentFormValues = z.output<typeof agentSchema>;
 
-/** El demo exige un monto válido; el real opera con la billetera y no lleva monto. */
+/**
+ * Sandbox y demo exigen un monto válido; el real opera con la billetera y su
+ * dinero sale del fondo, así que no lleva monto.
+ */
 function agentSchemaFor(mode: BotMode) {
 	if (mode === 'live') return agentSchema;
 	return agentSchema.extend({
@@ -110,7 +120,7 @@ const STEPS = [
 	{
 		title: '¿Con qué dinero?',
 		description:
-			'Un agente real opera la billetera de Binance; uno demo, un monto simulado.',
+			'Un agente real opera la billetera de Binance; uno sandbox, un monto en la testnet; uno demo, un monto simulado.',
 		fields: ['demo_capital'],
 	},
 	{
@@ -139,18 +149,31 @@ function SummaryRow({
 	);
 }
 
-const routeApi = getRouteApi('/_app/agents/new');
+/** Título del asistente según el tipo (el real es el agente por defecto). */
+const NEW_AGENT_TITLES: Record<BotMode, string> = {
+	live: 'Nuevo agente real',
+	sandbox: 'Nuevo agente sandbox',
+	paper: 'Nuevo agente demo',
+};
 
-export function AgentNewPage() {
-	const search = routeApi.useSearch();
-	const mode: BotMode = search.mode ?? 'live';
-	const isDemo = mode === 'paper';
-	usePageBreadcrumb([
-		isDemo
-			? { label: 'Agentes demo', href: '/demo-agents' }
-			: { label: 'Inicio', href: '/dashboard' },
-		{ label: isDemo ? 'Nuevo agente demo' : 'Nuevo agente' },
-	]);
+/** Resumen del dinero en el stepper y en la revisión. */
+function moneySummary(mode: BotMode, capital: string | undefined) {
+	if (mode === 'live') return 'Billetera de Binance';
+	if (!capital) return undefined;
+	return mode === 'sandbox'
+		? `${formatPrice(capital)} en la testnet`
+		: `${formatPrice(capital)} simulados`;
+}
+
+/**
+ * Asistente de creación bajo la ruta de cada tipo (`/live-agents/new`,
+ * `/sandbox-agents/new`, `/demo-agents/new`): la ruta decide el tipo.
+ */
+export function AgentNewPage({ mode }: { mode: BotMode }) {
+	const search = useSearch({ strict: false });
+	const isLive = mode === 'live';
+	const listCrumb = AGENT_LIST_CRUMBS[mode];
+	usePageBreadcrumb([listCrumb, { label: NEW_AGENT_TITLES[mode] }]);
 	const navigate = useNavigate();
 	const symbolsQuery = useSymbolsQuery({ is_active: true });
 	const timeframesQuery = useTimeframesQuery();
@@ -169,7 +192,7 @@ export function AgentNewPage() {
 			symbol_id: search.symbol_id ? String(search.symbol_id) : null,
 			strategy_id: search.strategy_id ? String(search.strategy_id) : null,
 			feature_set_id: null,
-			demo_capital: isDemo ? '10000' : '',
+			demo_capital: isLive ? '' : '10000',
 			name: '',
 			start_now: true,
 			execution_mode: 'manual',
@@ -196,6 +219,13 @@ export function AgentNewPage() {
 		: null;
 	const riskFraction = strategy ? strategyRiskFraction(strategy) : null;
 	const isSubmitting = createMutation.isPending || transitionMutation.isPending;
+	// Un agente real necesita la billetera de Binance lista (llaves y una
+	// sincronización OK); el backend también lo valida al crear e iniciar.
+	const walletQuery = useWalletQuery({ enabled: isLive });
+	const walletIssue =
+		isLive && walletQuery.data && !walletQuery.data.live_ready
+			? walletQuery.data.live_block_msg
+			: null;
 
 	function suggestName(nextSymbol = symbol, nextStrategy = strategy) {
 		if (nameTouched) return;
@@ -238,7 +268,7 @@ export function AgentNewPage() {
 				feature_set_id: Number(formValues.feature_set_id),
 				timeframe_id: timeframe.id,
 				mode,
-				demo_capital: isDemo ? Number(formValues.demo_capital) : undefined,
+				demo_capital: isLive ? undefined : Number(formValues.demo_capital),
 				risk_params: { risk_pct: riskFraction },
 				execution_mode: formValues.execution_mode,
 			},
@@ -246,11 +276,14 @@ export function AgentNewPage() {
 				onSuccess: (bot) => {
 					const openDetail = () =>
 						navigate({
-							to: '/agents/$agentId',
+							to: AGENT_ROUTES[mode].detail,
 							params: { agentId: String(bot.id) },
 						});
 					if (!formValues.start_now) {
-						toast.add({ title: 'Agente creado', type: 'success' });
+						toast.add({
+							title: `${agentNounTitle(mode)} creado`,
+							type: 'success',
+						});
 						openDetail();
 						return;
 					}
@@ -259,14 +292,14 @@ export function AgentNewPage() {
 						{
 							onSuccess: () =>
 								toast.add({
-									title: 'Agente creado e iniciado',
+									title: `${agentNounTitle(mode)} creado e iniciado`,
 									description:
 										'Está descargando velas y calculando indicadores.',
 									type: 'success',
 								}),
 							onError: (error) =>
 								toast.add({
-									title: 'Agente creado, pero no pudimos iniciarlo',
+									title: `${agentNounTitle(mode)} creado, pero no pudimos iniciarlo`,
 									description: getErrorMessage(error),
 									type: 'error',
 								}),
@@ -276,7 +309,7 @@ export function AgentNewPage() {
 				},
 				onError: (error) =>
 					toast.add({
-						title: 'No pudimos crear el agente',
+						title: `No pudimos crear el ${agentNoun(mode)}`,
 						description: getErrorMessage(error),
 						type: 'error',
 					}),
@@ -289,11 +322,7 @@ export function AgentNewPage() {
 		{ title: 'Cómo opera', summary: strategy?.name },
 		{
 			title: 'Con qué dinero',
-			summary: isDemo
-				? values.demo_capital
-					? `${formatPrice(values.demo_capital)} simulados`
-					: undefined
-				: 'Billetera de Binance',
+			summary: moneySummary(mode, values.demo_capital),
 		},
 		{ title: 'Revisar' },
 	];
@@ -304,9 +333,7 @@ export function AgentNewPage() {
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-xl font-semibold">
-					{isDemo ? 'Nuevo agente demo' : 'Nuevo agente'}
-				</h1>
+				<h1 className="text-xl font-semibold">{NEW_AGENT_TITLES[mode]}</h1>
 				<p className="text-sm text-muted-foreground">
 					Un agente vigila un símbolo, aplica una estrategia y le pide a la IA
 					que confirme cada operación. Solo propone las que cumplen la regla del
@@ -393,6 +420,7 @@ export function AgentNewPage() {
 										mode={mode}
 										currency={currency}
 										perpetual={perpetual}
+										walletIssue={walletIssue}
 										capital={field.value}
 										onCapitalChange={field.onChange}
 										capitalError={fieldState.error?.message}
@@ -426,9 +454,7 @@ export function AgentNewPage() {
 									</SummaryRow>
 									<SummaryRow label="Dinero">
 										<span className="inline-flex items-center gap-2">
-											{isDemo
-												? `${formatPrice(values.demo_capital)} simulados`
-												: 'Billetera de Binance'}
+											{moneySummary(mode, values.demo_capital) ?? '—'}
 											<BotModeBadge mode={mode} />
 										</span>
 									</SummaryRow>
@@ -523,10 +549,7 @@ export function AgentNewPage() {
 					</CardContent>
 					<CardFooter className="justify-between gap-2 border-t">
 						{step === 0 ? (
-							<Button
-								variant="ghost"
-								render={<Link to={isDemo ? '/demo-agents' : '/dashboard'} />}
-							>
+							<Button variant="ghost" render={<Link to={listCrumb.href} />}>
 								Cancelar
 							</Button>
 						) : (
@@ -540,18 +563,25 @@ export function AgentNewPage() {
 							</Button>
 						)}
 						{step < STEPS.length - 1 ? (
-							<Button onClick={goNext}>
+							<Button
+								onClick={goNext}
+								disabled={step === 2 && walletIssue !== null}
+							>
 								Continuar
 								<IconArrowRight />
 							</Button>
 						) : (
-							<Button type="submit" form="agent-form" disabled={isSubmitting}>
+							<Button
+								type="submit"
+								form="agent-form"
+								disabled={isSubmitting || walletIssue !== null}
+							>
 								{isSubmitting ? (
 									<IconLoader2 className="animate-spin" />
 								) : (
 									<IconRocket />
 								)}
-								Crear agente
+								Crear {agentNoun(mode)}
 							</Button>
 						)}
 					</CardFooter>

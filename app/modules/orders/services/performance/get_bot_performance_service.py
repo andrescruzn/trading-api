@@ -64,7 +64,8 @@ class GetBotPerformanceService:
 
         last_price: Decimal | None = None
         unrealized: Decimal | None = None
-        if performance.open_qty > Decimal("0"):
+        # open_qty con signo: en un corto (< 0) gana cuando el precio baja
+        if performance.open_qty != Decimal("0"):
             candles = self._candle_repo.list_candles(
                 symbol_id=bot.symbol_id, timeframe_id=bot.timeframe_id, limit=1
             )

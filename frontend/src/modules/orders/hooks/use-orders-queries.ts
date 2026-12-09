@@ -56,7 +56,7 @@ function useBotPerformanceQuery(botId: number | null) {
 	});
 }
 
-function useStrategyTrackRecordQuery(mode?: 'paper' | 'live') {
+function useStrategyTrackRecordQuery(mode?: 'paper' | 'sandbox' | 'live') {
 	return useQuery({
 		queryKey: [...FILLS_QUERY_KEY, 'track-record', mode ?? 'all'],
 		queryFn: () => listStrategyTrackRecord(mode ? { mode } : {}),

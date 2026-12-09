@@ -10,9 +10,9 @@ import {
 	BOT_STATUS_LABELS,
 	BOT_STATUS_VARIANTS,
 	EXECUTION_MODE_LABELS,
-	SIGNAL_ACTION_LABELS,
 	SIGNAL_DECISION_LABELS,
 	SIGNAL_DECISION_VARIANTS,
+	signalActionLabel,
 } from '@/modules/bots/lib/bots-labels';
 import { Badge } from '@/modules/ui/components/badge';
 
@@ -24,10 +24,22 @@ export function BotStatusBadge({ status }: { status: BotStatus }) {
 	);
 }
 
-/** Real va resaltado: opera con el dinero de la billetera de Binance. */
+/**
+ * Real va resaltado (dinero de la billetera de Binance); sandbox, con borde
+ * (testnet, saldo ficticio); demo, apagado (dinero simulado).
+ */
+const BOT_MODE_VARIANTS: Record<
+	BotMode,
+	'destructive' | 'outline' | 'secondary'
+> = {
+	live: 'destructive',
+	sandbox: 'outline',
+	paper: 'secondary',
+};
+
 export function BotModeBadge({ mode }: { mode: BotMode }) {
 	return (
-		<Badge variant={mode === 'live' ? 'destructive' : 'secondary'}>
+		<Badge variant={BOT_MODE_VARIANTS[mode] ?? 'secondary'}>
 			{BOT_MODE_LABELS[mode] ?? mode}
 		</Badge>
 	);
@@ -56,8 +68,20 @@ export function SignalDecisionBadge({
 	);
 }
 
-export function SignalActionBadge({ action }: { action: SignalAction }) {
-	const label = SIGNAL_ACTION_LABELS[action] ?? action;
+export function SignalActionBadge({
+	action,
+	entryPrice,
+	stopLoss,
+}: {
+	action: SignalAction;
+	entryPrice?: number | null;
+	stopLoss?: number | null;
+}) {
+	const label = signalActionLabel({
+		action,
+		entry_price: entryPrice,
+		stop_loss: stopLoss,
+	});
 	if (action === 'buy') {
 		return (
 			<Badge variant="outline" className="border-chart-1/40 text-chart-1">

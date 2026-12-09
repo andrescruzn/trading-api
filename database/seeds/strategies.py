@@ -4,7 +4,7 @@
 # database/seeds/strategies.py
 #
 # PROPÓSITO:
-# - 9 estrategias de ejemplo del Módulo 5 para desarrollo y pruebas.
+# - 12 estrategias de ejemplo del Módulo 5 para desarrollo y pruebas.
 #
 # NOTAS:
 # - Una corrección es una versión nueva, no un cambio de la anterior:
@@ -17,6 +17,17 @@
 # - Clave natural: (name, version), igual que uq_strategies_name_version.
 # - `regime_required` declara en qué régimen opera cada estrategia
 #   (regla de negocio del filtro de régimen); None = sin restricción.
+# - `direction`: long (compra) o short (venta en corto, solo perpetuos
+#   como BTC/USDT:USDT). Sin declarar: short si el régimen es trend_down.
+# - Niveles (strategies/domain/trade_levels.py, los mismos en el agente y
+#   el backtest): SL a `sl_atr` ATR y TP a `tp_atr` ATR (1,5 / 3 por
+#   defecto); `tp_target: "bb_mid"` pone el TP en la banda media.
+# - Versiones del 2026-12-09 (EMA Trend Follower 3.0.0, Bearish EMA
+#   Follower 2.0.0, Bollinger Band Reversion 1.2.0): usan indicadores
+#   relativos (`atr_pct`, `dist_ema20_atr`) en vez de umbrales absolutos,
+#   entran en el retroceso a la EMA20 en vez de cuando "todo ya subió", y
+#   filtran volatilidad mínima para que la comisión no se coma el
+#   recorrido. Las viejas quedan para los agentes que ya las usan.
 # ======================================================================
 
 from __future__ import annotations
@@ -180,6 +191,79 @@ STRATEGIES: list[dict[str, Any]] = [
                 _rule("rsi_14", "gt", 50),
                 _rule("rsi_14", "lt", 70),
                 _rule("macd_hist", "gt", 0),
+            ],
+        },
+    },
+    # ─── Versiones 2026-12-09: niveles compartidos y cortos ───────────
+    {
+        "name": "EMA Trend Follower",
+        "version": "3.0.0",
+        "description": (
+            "Compra el retroceso a la EMA20 dentro de una tendencia alcista: "
+            "entra cerca de la media y no después de un tramo ya extendido."
+        ),
+        "parameters": {
+            "strategy_type": "trend_following",
+            "regime_required": "trend_up",
+            "direction": "long",
+            "timeframe_code": "4h",
+            "risk_pct": 0.01,
+            "sl_atr": 1.5,
+            "tp_atr": 3,
+            "rules": [
+                _rule("ema_20", "gt", "ema_50"),
+                _rule("rsi_14", "gt", 40),
+                _rule("rsi_14", "lt", 60),
+                _rule("dist_ema20_atr", "gt", -0.5),
+                _rule("dist_ema20_atr", "lt", 1),
+                _rule("atr_pct", "gt", 0.5),
+            ],
+        },
+    },
+    {
+        "name": "Bearish EMA Follower",
+        "version": "2.0.0",
+        "description": (
+            "Vende en corto el rebote a la EMA20 dentro de una tendencia bajista. "
+            "Solo en perpetuos (por ejemplo BTC/USDT:USDT), a 1x."
+        ),
+        "parameters": {
+            "strategy_type": "trend_following",
+            "regime_required": "trend_down",
+            "direction": "short",
+            "timeframe_code": "4h",
+            "risk_pct": 0.01,
+            "sl_atr": 1.5,
+            "tp_atr": 3,
+            "rules": [
+                _rule("ema_20", "lt", "ema_50"),
+                _rule("rsi_14", "gt", 40),
+                _rule("rsi_14", "lt", 60),
+                _rule("dist_ema20_atr", "gt", -1),
+                _rule("dist_ema20_atr", "lt", 0.5),
+                _rule("atr_pct", "gt", 0.5),
+            ],
+        },
+    },
+    {
+        "name": "Bollinger Band Reversion",
+        "version": "1.2.0",
+        "description": (
+            "Compra la sobreventa en un rango lateral con objetivo en la banda media. "
+            "Solo opera si la banda media queda al menos al doble de distancia que el stop."
+        ),
+        "parameters": {
+            "strategy_type": "mean_reversion",
+            "regime_required": "sideways",
+            "direction": "long",
+            "timeframe_code": "1h",
+            "risk_pct": 0.008,
+            "sl_atr": 1,
+            "tp_target": "bb_mid",
+            "rules": [
+                _rule("rsi_14", "lt", 32),
+                _rule("vol_rel", "lt", 2.0),
+                _rule("atr_pct", "gt", 0.4),
             ],
         },
     },

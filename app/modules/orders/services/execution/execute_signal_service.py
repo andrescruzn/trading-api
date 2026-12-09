@@ -14,15 +14,20 @@
 #   3. Reclamo atómico pending → executing (UPDATE condicional): si la app
 #      y Telegram aprueban a la vez, solo uno gana
 #   4. Revalidar al precio ACTUAL (puede haber pasado una hora):
-#      - BUY: precio sobre el stop loss y R/R ≥ AGENT_MIN_RR_RATIO desde
-#        el precio actual; no hay otra posición abierta (sin piramidar)
-#      - SELL (spot): cierra la posición abierta; sin posición → falla
+#      - Señal de ENTRADA (BUY = largo; SELL con el SL sobre la entrada =
+#        corto, solo perpetuos): el precio sigue del lado correcto del SL y
+#        el R/R desde el precio actual es ≥ AGENT_MIN_RR_RATIO; no hay otra
+#        posición abierta en la misma dirección (sin piramidar)
+#      - Con una posición abierta en la dirección CONTRARIA, la señal la
+#        cierra (SELL cierra un largo, BUY cierra un corto); no la voltea
+#      - SELL sin SL sobre la entrada (señales viejas de spot) y sin
+#        posición → SIGNAL_NO_POSITION
 #   5. Cantidad: se recalcula para que el riesgo en dinero siga siendo el
 #      de la señal (1 % del capital) con la distancia actual al SL
 #   6. CreateOrderService (propiedad, RiskGate, idempotencia) con el SL/TP
-#      de la señal: al ejecutarse la BUY la posición los guarda para el
-#      scheduler y, en live, el SL queda como orden nativa. Si la compra se
-#      ejecuta después, la protección la aplica la reconciliación.
+#      de la señal: al ejecutarse la entrada la posición los guarda para el
+#      scheduler y, en live, el SL queda como orden nativa. Si se ejecuta
+#      después, la protección la aplica la reconciliación.
 #   7. executing → executed | failed (decision_reason = código). Si la
 #      orden quedó sin respuesta o abierta (`sent`), la señal sigue
 #      `executing` y la reconciliación la cierra cuando la orden termine.
@@ -108,10 +113,10 @@ class ExecuteSignalService:
         plan = self._plan_order(signal, bot)
         if not plan.success:
             return self._finish_failed(signal_id, plan.error.code, plan.error.http_status)
-        side, qty = plan.data
+        side, qty, opens = plan.data
 
         # La protección (SL/TP y, en live, SL nativo) la aplica CreateOrderService
-        # al ejecutarse la compra, o la reconciliación si se ejecuta después.
+        # al ejecutarse la entrada, o la reconciliación si se ejecuta después.
         result = self._create_order.create(
             bot_id=bot.id,
             side=side,
@@ -120,8 +125,8 @@ class ExecuteSignalService:
             signal_id=signal.id,
             owner_id=owner_id,
             reason="signal",
-            stop_loss=signal.stop_loss if side == "buy" else None,
-            take_profit=signal.take_profit if side == "buy" else None,
+            stop_loss=signal.stop_loss if opens else None,
+            take_profit=signal.take_profit if opens else None,
         )
         if not result.success:
             if result.error.code == "ORDER_EXECUTION_UNCERTAIN":
@@ -216,8 +221,10 @@ class ExecuteSignalService:
 
         return ServiceResult.ok(data=(signal, bot))
 
-    def _plan_order(self, signal: Signal, bot: Bot) -> ServiceResult[tuple[str, Decimal]]:
-        """Lado y cantidad de la orden, revalidados con el precio actual."""
+    def _plan_order(
+        self, signal: Signal, bot: Bot
+    ) -> ServiceResult[tuple[str, Decimal, bool]]:
+        """Lado, cantidad y si abre posición, revalidados con el precio actual."""
         candles = self._candle_repo.list_candles(
             symbol_id=bot.symbol_id,
             timeframe_id=bot.timeframe_id,
@@ -229,24 +236,34 @@ class ExecuteSignalService:
 
         position = self._position_repo.get_by_bot_and_symbol(bot.id, bot.symbol_id)
         has_position = position is not None and not position.is_flat()
-
-        if signal.action == "sell":
-            # Spot: una venta solo cierra la posición abierta
-            if not has_position:
-                return ServiceResult.fail(code="SIGNAL_NO_POSITION", http_status=422)
-            return ServiceResult.ok(data=("sell", position.qty))
+        side = signal.action
 
         if has_position:
+            # Posición en la dirección contraria: la señal la cierra
+            if position.closing_side() == side:
+                return ServiceResult.ok(data=(side, position.size, False))
             return ServiceResult.fail(code="SIGNAL_POSITION_ALREADY_OPEN", http_status=409)
 
+        if side == "sell" and not signal.is_short_entry():
+            # Señal de venta sin niveles de corto: solo cerraba lo que había
+            return ServiceResult.fail(code="SIGNAL_NO_POSITION", http_status=422)
+
         stop_loss, take_profit = signal.stop_loss, signal.take_profit
-        if stop_loss is None or take_profit is None or signal.position_size is None:
+        if (
+            stop_loss is None
+            or take_profit is None
+            or signal.position_size is None
+            or signal.entry_price is None
+        ):
             return ServiceResult.fail(code="SIGNAL_NOT_ACTIONABLE", http_status=422)
 
-        risk_now = price - stop_loss
-        if risk_now <= Decimal("0") or price >= take_profit:
+        # Largo: SL abajo y TP arriba; corto: el espejo
+        sign = Decimal("1") if side == "buy" else Decimal("-1")
+        risk_now = (price - stop_loss) * sign
+        reward_now = (take_profit - price) * sign
+        if risk_now <= Decimal("0") or reward_now <= Decimal("0"):
             return ServiceResult.fail(code="SIGNAL_PRICE_MOVED", http_status=409)
-        if (take_profit - price) / risk_now < self._min_rr_ratio:
+        if reward_now / risk_now < self._min_rr_ratio:
             return ServiceResult.fail(code="SIGNAL_PRICE_MOVED", http_status=409)
 
         # Mismo riesgo en dinero que calculó el agente (capital × risk_pct)
@@ -255,7 +272,7 @@ class ExecuteSignalService:
         if qty <= Decimal("0"):
             return ServiceResult.fail(code="ORDER_INVALID_QTY", http_status=422)
 
-        return ServiceResult.ok(data=("buy", qty))
+        return ServiceResult.ok(data=(side, qty, True))
 
     def _finish_failed(
         self, signal_id: int, code: str, http_status: int

@@ -11,19 +11,25 @@ const WALLET_SNAPSHOTS_QUERY_KEY = ['wallet-snapshots'] as const;
 // que la página muestre la foto nueva sin recargar.
 const WALLET_REFETCH_MS = 60_000;
 
-function useWalletQuery() {
+function useWalletQuery({ enabled = true }: { enabled?: boolean } = {}) {
 	return useQuery({
 		queryKey: WALLET_QUERY_KEY,
 		queryFn: getWallet,
 		refetchInterval: WALLET_REFETCH_MS,
+		enabled,
 	});
 }
 
-function useWalletSnapshotsQuery(limit = 20) {
+/** Solo staff: el backend responde 403 a un inversor (usa `enabled`). */
+function useWalletSnapshotsQuery(
+	limit = 20,
+	{ enabled = true }: { enabled?: boolean } = {},
+) {
 	return useQuery({
 		queryKey: [...WALLET_SNAPSHOTS_QUERY_KEY, limit],
 		queryFn: () => listWalletSnapshots(limit),
 		refetchInterval: WALLET_REFETCH_MS,
+		enabled,
 	});
 }
 

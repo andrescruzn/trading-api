@@ -6,6 +6,7 @@ import {
 } from '@/modules/bots/components/bot-badges';
 import { SignalDecisionActions } from '@/modules/bots/components/signal-decision-actions';
 import { usePendingSignalsQuery } from '@/modules/bots/hooks/use-bots-queries';
+import { AGENT_ROUTES } from '@/modules/bots/lib/agent-routes';
 import { formatRiskReward } from '@/modules/bots/lib/bots-labels';
 import { ErrorAlert } from '@/modules/shared/components/error-alert';
 import { formatPrice } from '@/modules/shared/lib/format';
@@ -56,9 +57,13 @@ export function PendingSignalsCard() {
 						>
 							<div className="flex min-w-0 flex-col gap-1">
 								<div className="flex flex-wrap items-center gap-2">
-									<SignalActionBadge action={signal.action} />
+									<SignalActionBadge
+										action={signal.action}
+										entryPrice={signal.entry_price}
+										stopLoss={signal.stop_loss}
+									/>
 									<Link
-										to="/agents/$agentId"
+										to={AGENT_ROUTES[signal.bot_mode].detail}
 										params={{ agentId: String(signal.bot_id) }}
 										className="truncate font-medium hover:underline"
 									>

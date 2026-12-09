@@ -14,7 +14,7 @@
 | Lo usan | Todos los módulos (guardas `jwt_guard` / `role_guard`: `super_admin_required`, `staff_required`, `read_scope` / `write_scope`); el shell del frontend (`app-shell`) aloja todas las páginas; [M9](M09-ALERTS.md) usa el chat de Telegram vinculado |
 | Prefijo API | `/api/users` (incluye `/api/users/me/telegram`) |
 | Frontend | `frontend/src/modules/auth`, `app-shell`, `dashboard` |
-| Última revisión | 2026-11-26 |
+| Última revisión | 2026-12-09 |
 
 ## Descripción
 
@@ -39,7 +39,7 @@ Hash routing: la URL real es `/#/<ruta>`.
 - `/#/login` — Inicio de sesión con código por correo: se escribe el correo, llega un OTP de 6 dígitos (cuenta regresiva y botón para reenviar). `/` redirige a `/dashboard` o `/login` según haya sesión.
 
 **Usuario (y demás roles):**
-- `/#/dashboard` — Panel principal centrado en los **agentes** ([M7](M07-BOTS-SIGNALS.md)): sin agentes, bienvenida con "Crear agente"; con agentes, KPIs, tarjeta **Señales por aprobar** (solo si hay alguna), **todos** los agentes con filtro Todos / Activos / Detenidos (cada tarjeta con el precio, la variación y el régimen de su mercado). Es la lista de agentes: la antigua página "Mis agentes" (`/#/agents`) redirige aquí
+- `/#/dashboard` — **Inicio = resumen de la app** (desde 2026-12-09; ya no lista agentes): bienvenida con saludo según la hora, fecha y cuántos agentes analizan ahora; tarjeta **Señales por aprobar** (solo si hay alguna); **Tus agentes** con una tarjeta por tipo (Real, y para el staff también Sandbox y Demo) que lleva a su lista; la **billetera de Binance** en el tiempo (staff) o **Mi inversión en los agentes** (inversor); **Mejores estrategias** del track record y **Las reglas que nunca se saltan**. Cada tipo de agente tiene su página ([M7](M07-BOTS-SIGNALS.md)): `/#/live-agents`, `/#/sandbox-agents`, `/#/demo-agents`
 - Menú de usuario (`nav-user`) → **Conectar Telegram** / **Telegram conectado**: diálogo para generar el enlace de vinculación (un solo uso, 10 min), confirmar con "Ya lo vinculé" o desvincular
 
 **Admin:**
@@ -207,7 +207,7 @@ El router de Telegram (`app/modules/users/rest/telegram/routes.py`, `prefix="/us
 | Ruta | Archivo de ruta | Página / componentes |
 |-----|----------|----|
 | `/#/login` | `routes/_auth/login.lazy.tsx` | `auth/pages/login.tsx` + `auth/components/login-form.tsx` (correo → código, `InputOTP`, `useCountdown`) |
-| `/#/dashboard` | `routes/_app/dashboard.lazy.tsx` | `dashboard/pages/dashboard.tsx` (las tarjetas son `AgentCard` de [M7](M07-BOTS-SIGNALS.md)) |
+| `/#/dashboard` | `routes/_app/dashboard.lazy.tsx` | `dashboard/pages/dashboard.tsx` + `dashboard/components/` (`dashboard-hero`, `agent-modes-section` + `agent-mode-card`, `wallet-trend-card`, `my-investment-card`, `top-strategies-card`, `trading-rules-strip`), `dashboard/hooks/use-agent-modes.ts`, `dashboard/lib/agent-modes.ts`; gráficos con `shared/components/area-trend-chart.tsx` y `sparkline.tsx` (SVG propio, sin librería) |
 | `/#/admin/users` | `routes/_app/admin/users.lazy.tsx` | `auth/pages/admin-users.tsx` + `user-role-dialog.tsx` + `user-status-dialog.tsx` |
 | `/#/admin/audit` | `routes/_app/admin/audit.lazy.tsx` | `auth/pages/admin-audit.tsx` + `auth/components/audit-event-sheet.tsx`; `auth/api/audit.api.ts`, `auth/hooks/use-audit-queries.ts` (`useAuditEventsQuery`, `keepPreviousData`), `auth/lib/audit-labels.ts`. Paginación propia con `TablePagination` (DataTable con `paginate={false}`); las fechas del filtro son días locales enviados como ISO con offset |
 
@@ -257,12 +257,15 @@ El router de Telegram (`app/modules/users/rest/telegram/routes.py`, `prefix="/us
 - **Retención:** `database/scripts/purge_http_audit.py` borra por lotes de 5.000 las filas con más de `--older-than-days` días (180 por defecto) y, con `--drop-reads`, las consultas exitosas guardadas antes de 2026-10-27. `--dry-run` solo cuenta. No elimina tablas vacías. Lo ejecuta el usuario: `uv run python -m database.scripts.purge_http_audit --drop-reads --dry-run`.
 - Para columnas `TIMESTAMP(6)` en SQLAlchemy Core usar `sqlalchemy.dialects.mysql.TIMESTAMP(fsp=6)`.
 
-### Dashboard — agentes primero (`/#/dashboard`)
-- Saludo con el nombre y cuántos agentes están analizando el mercado (`GET /api/users/me`, `GET /api/bots?mine=true`).
-- **Sin agentes:** `AgentsEmptyState` (qué es un agente, cómo funciona en 3 pasos y botón "Crear agente" → `/#/agents/new`).
-- **Con agentes:** 3 `StatCard` (agentes activos, paper/live, mis cuentas), aviso si ninguno está activo, filtro por estado y todas las `AgentCard` con el precio de su mercado, su última señal y controles.
-- Sin sección de mercado propia (retirada el 2026-10-20): mostraba solo los dos primeros pares y, sin agentes, BTC/ETH en 1h casi siempre sin velas. El precio va en cada tarjeta y las velas en la pestaña Mercado del agente.
-- Sidebar: **General** (Inicio = agentes reales, Agentes demo para super admin y socio) · **Operar** (Alertas; Mis cuentas se retiró el 2026-10-26) · **Explorar** (Explorar mercados, Estrategias) · Mi inversión · Administración (Fondo, Datos de mercado, Configuración).
+### Dashboard — resumen de la app (`/#/dashboard`, desde 2026-12-09)
+- **Bienvenida** (`DashboardHero`): "Buenos días/tardes/noches, {nombre}" según la hora de Colombia (`appHourNow`), fecha larga (`formatTodayLong`), último ingreso y píldora "N de M agentes analizan el mercado ahora" (punto que late si hay alguno). Botones **Ver agentes reales** y **Crear agente real** (solo `useCanManage`).
+- **Señales por aprobar** (`PendingSignalsCard` de [M7](M07-BOTS-SIGNALS.md)), solo si hay alguna.
+- **Tus agentes** (`useAgentModes`): una `AgentModeCard` por tipo con total, activos, barra apilada por estado (Analizando verde `chart-1`, En pausa ámbar `chart-3`, Detenidos gris, Con error rojo; siempre con leyenda y número) y el dinero (real: valor de la billetera para staff; sandbox: saldo de prueba; demo: dinero simulado). Toda la tarjeta lleva a su lista. El inversor solo ve la de reales: las queries de sandbox y demo van con `enabled: isStaff`.
+- **Staff → Billetera de Binance** (`WalletTrendCard`): `total_value` de `GET /api/wallet/snapshots?limit=120` en un gráfico de área con tooltip y teclado, variación % del período y tres cifras de `GET /api/fund/overview` (En agentes, Disponible, Por asignar). **Inversor → Mi inversión en los agentes** (`MyInvestmentCard`, `GET /api/fund/me/summary`): valor, aportado, resultado y total ganado. El inversor nunca pide `/wallet` ni `/fund/overview` (le darían 403).
+- **Mejores estrategias** (`TopStrategiesCard`, `GET /api/performance/strategies?mode=`): top 4 por retorno acumulado con sparkline de la curva; el staff cambia entre Real / Sandbox / Demo.
+- **Las reglas que nunca se saltan**: régimen, 1 %, tamaño de posición y riesgo/beneficio 2:1.
+- Sin endpoint nuevo: todo sale de endpoints existentes y comparte caché con las páginas de cada tipo.
+- Sidebar: **General** (Inicio · Agentes reales · Agentes sandbox y Agentes demo para super admin y socio) · **Operar** (Alertas) · **Explorar** (Explorar mercados, Estrategias, Track record, Backtesting) · Mi inversión · Administración (Notificaciones, Fondo, Datos de mercado, Configuración).
 
 ## Gotchas críticos
 
@@ -362,3 +365,4 @@ CREDENTIALS_PREVIOUS_KEYS=     # claves Fernet anteriores, separadas por comas (
 - **2026-10-26** — Menú: fuera **Mis cuentas** (la billetera es solo la de Binance) y nuevo **Agentes demo** en General (`StaffGuard`, nuevo en `auth/layouts/role-guard.tsx`); Inicio lista los agentes reales ([M7](M07-BOTS-SIGNALS.md)).
 - **2026-11-26** — El bot de Telegram del vínculo se configura en la BD ([M12](M12-NOTIFICATIONS.md)): `TelegramLinkService` recibe `NotificationSettingsReader` (fuera `TELEGRAM_BOT_TOKEN`/`TELEGRAM_BOT_USERNAME`); `GET /api/users/me` añade `telegram_available` y `email_notifications`. Menú: **Notificaciones** propio en Administración y **Telegram** sale de Configuración. Auditoría: `bot_token` y `webhook_secret` redactados.
 - **2026-11-26** — `GET /api/users/me` añade `telegram_linkable` (el bot lee mensajes: modo de respuestas ≠ `off`); `POST /users/me/telegram/link` devuelve `TELEGRAM_REPLIES_OFF` (503) si no. Ver [M12](M12-NOTIFICATIONS.md).
+- **2026-12-09** — **Inicio pasa a ser un resumen** (bienvenida, tarjeta por tipo de agente, billetera o mi inversión, mejores estrategias y reglas) y los agentes reales salen a su propia página `/#/live-agents` ([M7](M07-BOTS-SIGNALS.md)); el menú General queda Inicio · Agentes reales · Agentes sandbox · Agentes demo. Solo frontend.

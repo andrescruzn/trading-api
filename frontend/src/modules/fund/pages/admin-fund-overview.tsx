@@ -13,6 +13,7 @@ import { usePageBreadcrumb } from '@/modules/app-shell/hooks/use-page-breadcrumb
 import { OwnerCell } from '@/modules/auth/components/owner-cell';
 import { useOwners } from '@/modules/auth/hooks/use-users-queries';
 import { BotStatusBadge } from '@/modules/bots/components/bot-badges';
+import { AGENT_ROUTES } from '@/modules/bots/lib/agent-routes';
 import type { FundPool } from '@/modules/fund/api/fund.api';
 import type { ParticipantSummary } from '@/modules/fund/api/fund-overview.api';
 import { useFundOverviewQuery } from '@/modules/fund/hooks/use-fund-overview-queries';
@@ -110,8 +111,9 @@ export function AdminFundOverviewPage() {
 			header: 'Agente',
 			cell: (row) => (
 				<Link
-					to="/admin/fund-agents/$poolId"
-					params={{ poolId: String(row.id) }}
+					to={AGENT_ROUTES[row.agent?.mode ?? 'live'].detail}
+					params={{ agentId: String(row.bot_id) }}
+					search={{ tab: 'fund' }}
 					className="font-medium underline-offset-4 hover:underline"
 				>
 					{row.agent?.name ?? `Agente #${row.bot_id}`}

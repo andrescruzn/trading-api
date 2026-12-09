@@ -136,22 +136,33 @@ class Signal:
         """Verifica que los precios estén completos para señales buy/sell."""
         return all(p is not None for p in (self.entry_price, self.stop_loss, self.take_profit))
 
+    def is_short_entry(self) -> bool:
+        """SELL de entrada en corto (perpetuos): el SL queda sobre la entrada."""
+        return (
+            self.action == "sell"
+            and self.entry_price is not None
+            and self.stop_loss is not None
+            and self.stop_loss > self.entry_price
+        )
+
     def compute_rr_ratio(self) -> Decimal | None:
         """
         Calcula el ratio Riesgo/Recompensa de la señal.
 
-        Fórmula: (take_profit - entry) / (entry - stop_loss)
+        Fórmula: |take_profit - entry| / |entry - stop_loss|, con los niveles
+        del lado correcto (largo: SL < entry < TP; corto: TP < entry < SL).
 
-        Retorna None si los precios no están disponibles o el
-        denominador es cero (evita división por cero).
+        Retorna None si los precios no están disponibles, los niveles no son
+        coherentes o el denominador es cero (evita división por cero).
         """
         if not self.has_prices():
             return None
 
-        risk = self.entry_price - self.stop_loss
-        reward = self.take_profit - self.entry_price
+        sign = Decimal("-1") if self.stop_loss > self.entry_price else Decimal("1")
+        risk = (self.entry_price - self.stop_loss) * sign
+        reward = (self.take_profit - self.entry_price) * sign
 
-        if risk <= Decimal("0"):
+        if risk <= Decimal("0") or reward <= Decimal("0"):
             return None
 
         return (reward / risk).quantize(Decimal("0.01"))

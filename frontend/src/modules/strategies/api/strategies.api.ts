@@ -11,12 +11,21 @@ type StrategyType = 'trend_following' | 'mean_reversion';
  * `parameters` es JSON libre en el backend; estos son los campos que usa el
  * sistema (ver `CreateStrategyRequest`). Las reglas tienen forma libre.
  */
+type StrategyDirection = 'long' | 'short';
+
 type StrategyParameters = {
 	strategy_type?: StrategyType;
 	regime_required?: Regime | null;
 	timeframe_code?: string | null;
 	/** Fracción del capital (0.01 = 1 %). */
 	risk_pct?: number;
+	/** `long` (compra) o `short` (venta en corto, solo perpetuos). Sin declarar: `short` si el régimen es `trend_down`. */
+	direction?: StrategyDirection;
+	/** Distancia del stop loss y del take profit en ATRs (1,5 y 3 por defecto). */
+	sl_atr?: number;
+	tp_atr?: number;
+	/** `bb_mid`: el take profit es la banda media de Bollinger. */
+	tp_target?: 'atr' | 'bb_mid';
 	rules?: Record<string, unknown>[];
 	[key: string]: unknown;
 };
@@ -74,6 +83,8 @@ type BacktestInput = {
 };
 
 type BacktestTrade = {
+	/** `long` (compra) o `short` (venta en corto). */
+	side: StrategyDirection;
 	entry_ts: string | null;
 	exit_ts: string | null;
 	entry_price: number;
@@ -90,11 +101,14 @@ type BacktestTrade = {
 type BacktestReport = {
 	strategy_name: string;
 	regime_required: string | null;
+	direction: StrategyDirection;
 	from_ts: string | null;
 	to_ts: string | null;
 	bars: number;
 	signals: number;
 	skipped_in_position: number;
+	/** Señales sin stop loss / take profit válidos o con riesgo/beneficio bajo el mínimo. */
+	skipped_levels: number;
 	initial_capital: number;
 	final_capital: number;
 	return_pct: number | null;
@@ -103,6 +117,8 @@ type BacktestReport = {
 	fee_pct: number;
 	sl_atr: number;
 	tp_atr: number;
+	tp_target: 'atr' | 'bb_mid';
+	min_rr: number;
 	trades: number;
 	wins: number;
 	losses: number;
@@ -127,6 +143,7 @@ export type {
 	BacktestReport,
 	BacktestTrade,
 	Strategy,
+	StrategyDirection,
 	StrategyInput,
 	StrategyParameters,
 	StrategyType,

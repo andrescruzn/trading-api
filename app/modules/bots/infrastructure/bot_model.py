@@ -37,7 +37,7 @@ class BotModel(Base):
         Index("idx_bots_symbol", "symbol_id"),
         Index("idx_bots_account", "account_id"),
         Index("idx_bots_feature_set", "feature_set_id"),
-        CheckConstraint("`mode` IN ('paper', 'live')", name="chk_bots_mode"),
+        CheckConstraint("`mode` IN ('paper', 'sandbox', 'live')", name="chk_bots_mode"),
         CheckConstraint("json_valid(`risk_params`)", name="chk_bots_risk_params_json"),
         CheckConstraint(
             "`status` IN ('running', 'stopped', 'paused', 'error')",
@@ -75,7 +75,11 @@ class BotModel(Base):
         ForeignKey("timeframes.id", name="fk_bots_timeframe"),
         nullable=False,
     )
-    mode = Column(String(8), nullable=False)
+    mode = Column(
+        String(8),
+        nullable=False,
+        comment="live (real, billetera de Binance) | sandbox (testnet de Binance) | paper (demo)",
+    )
     execution_mode = Column(
         String(16),
         nullable=False,

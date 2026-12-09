@@ -9,6 +9,8 @@ import type {
 import { StrategyRegimeBadge } from '@/modules/strategies/components/strategy-regime-badge';
 import {
 	describeRule,
+	STRATEGY_DIRECTION_LABELS,
+	strategyDirection,
 	strategyTypeLabel,
 } from '@/modules/strategies/lib/strategies-labels';
 import { Button } from '@/modules/ui/components/button';
@@ -78,6 +80,14 @@ export function StrategyDetailSheet({
 							</DetailItem>
 							<DetailItem label="Régimen requerido">
 								<StrategyRegimeBadge regime={parameters.regime_required} />
+							</DetailItem>
+							<DetailItem label="Dirección">
+								{STRATEGY_DIRECTION_LABELS[strategyDirection(parameters)]}
+								{strategyDirection(parameters) === 'short' && (
+									<span className="block text-xs text-muted-foreground">
+										Solo en perpetuos, a 1x.
+									</span>
+								)}
 							</DetailItem>
 							<DetailItem label="Timeframe">
 								<span className="font-mono">

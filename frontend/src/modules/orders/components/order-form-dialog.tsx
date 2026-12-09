@@ -4,12 +4,15 @@ import { useEffect, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import type { Bot } from '@/modules/bots/api/bots.api';
+import { useSymbolsQuery } from '@/modules/market/hooks/use-market-queries';
+import { isPerpetualSymbol } from '@/modules/market/lib/market-labels';
 import type {
 	OrderInput,
 	OrderSide,
 	OrderType,
 } from '@/modules/orders/api/orders.api';
 import { useCreateOrderMutation } from '@/modules/orders/hooks/use-orders-mutations';
+import { useBotPositionsQuery } from '@/modules/orders/hooks/use-orders-queries';
 import {
 	ORDER_SIDE_LABELS,
 	ORDER_SIDE_OPTIONS,
@@ -19,7 +22,11 @@ import {
 	orderNeedsStopPrice,
 } from '@/modules/orders/lib/orders-labels';
 import { OptionSelect } from '@/modules/shared/components/option-select';
-import { formatNumber, formatPrice } from '@/modules/shared/lib/format';
+import {
+	formatNumber,
+	formatPrice,
+	toNumber,
+} from '@/modules/shared/lib/format';
 import { getErrorMessage } from '@/modules/shared/lib/get-error-message';
 import { requiredSelectField } from '@/modules/shared/lib/required-select-field';
 import {
@@ -72,9 +79,24 @@ function isEmptyOrPositive(value: string): boolean {
 	return value.trim() === '' || isPositiveDecimal(value);
 }
 
-/** SL/TP automáticos solo en compras a mercado (lo exige el backend). */
-function allowsProtection(side: string | null, type: string | null): boolean {
-	return side === 'buy' && type === 'market';
+/**
+ * ¿La orden abre o aumenta la posición? Compra: si no hay un corto abierto.
+ * Venta: solo en un perpetuo y sin un largo abierto (abre o aumenta un corto).
+ * Misma regla que el backend (`CreateOrderService._intent`).
+ */
+function opensPosition(
+	side: string | null,
+	held: number,
+	perpetual: boolean,
+): boolean {
+	if (side === 'buy') return held >= 0;
+	if (side === 'sell') return perpetual && held <= 0;
+	return false;
+}
+
+/** SL/TP automáticos solo en órdenes a mercado que abren posición (lo exige el backend). */
+function allowsProtection(type: string | null, opens: boolean): boolean {
+	return type === 'market' && opens;
 }
 
 const orderSchema = z
@@ -141,6 +163,16 @@ export function OrderFormDialog({
 	botLabel,
 }: OrderFormDialogProps) {
 	const createMutation = useCreateOrderMutation();
+	const positionsQuery = useBotPositionsQuery(bot?.id ?? null);
+	const symbolsQuery = useSymbolsQuery();
+	const held =
+		toNumber(
+			positionsQuery.data?.find((item) => item.symbol_id === bot?.symbol_id)
+				?.qty,
+		) ?? 0;
+	const perpetual = isPerpetualSymbol(
+		symbolsQuery.data?.find((item) => item.id === bot?.symbol_id)?.symbol,
+	);
 	// Orden live a la espera de confirmación explícita.
 	const [pendingLive, setPendingLive] = useState<OrderInput | null>(null);
 	const isLive = bot?.mode === 'live';
@@ -152,7 +184,8 @@ export function OrderFormDialog({
 	});
 	const type = useWatch({ control: form.control, name: 'type' });
 	const side = useWatch({ control: form.control, name: 'side' });
-	const showProtection = allowsProtection(side, type);
+	const opens = opensPosition(side, held, perpetual);
+	const showProtection = allowsProtection(type, opens);
 
 	useEffect(() => {
 		if (!open) return;
@@ -191,11 +224,11 @@ export function OrderFormDialog({
 			...(orderNeedsStopPrice(values.type) && {
 				stop_price: normalizeDecimal(values.stop_price),
 			}),
-			...(allowsProtection(values.side, values.type) &&
+			...(showProtection &&
 				values.stop_loss.trim() && {
 					stop_loss: normalizeDecimal(values.stop_loss),
 				}),
-			...(allowsProtection(values.side, values.type) &&
+			...(showProtection &&
 				values.take_profit.trim() && {
 					take_profit: normalizeDecimal(values.take_profit),
 				}),
@@ -375,9 +408,11 @@ export function OrderFormDialog({
 											Protección automática (opcional)
 										</p>
 										<p className="text-sm text-muted-foreground">
-											Cierra la posición sola si el precio baja al stop loss o
-											sube al take profit. Con los dos, el take profit debe
-											estar al menos el doble de lejos que el stop loss.
+											{side === 'sell'
+												? 'Cierra el corto solo si el precio sube al stop loss o baja al take profit.'
+												: 'Cierra la posición sola si el precio baja al stop loss o sube al take profit.'}{' '}
+											Con los dos, el take profit debe estar al menos el doble
+											de lejos que el stop loss.
 										</p>
 									</div>
 									<div className="grid gap-4 sm:grid-cols-2">

@@ -21,10 +21,18 @@ from decimal import Decimal
 from typing import Any
 
 from app.common.utils import utc_to_bogota
-from app.modules.alerts.channels.telegram_messages import format_number
+from app.modules.alerts.channels.telegram_messages import (
+    action_key,
+    agent_mode_label,
+    format_number,
+)
 
-_PENDING_TITLE = {"buy": "Compra por aprobar", "sell": "Venta por aprobar"}
-_SHARED_TITLE = {"buy": "Compra", "sell": "Venta"}
+_PENDING_TITLE = {
+    "buy": "Compra por aprobar",
+    "sell": "Venta por aprobar",
+    "short": "Venta en corto por aprobar",
+}
+_SHARED_TITLE = {"buy": "Compra", "sell": "Venta", "short": "Venta en corto"}
 
 
 def _price(value: Decimal | None) -> str:
@@ -47,14 +55,15 @@ def pending_signal_email(
     expires_at: datetime | None,
     url: str | None,
 ) -> tuple[str, dict[str, Any]]:
-    title = f"{_PENDING_TITLE.get(action, 'Señal por aprobar')} · {symbol} · {timeframe}"
+    label = _PENDING_TITLE.get(action_key(action, entry, stop_loss), "Señal por aprobar")
+    title = f"{label} · {symbol} · {timeframe}"
     details = [
         ("Entrada", _price(entry)),
         ("Stop loss", _price(stop_loss)),
         ("Take profit", _price(take_profit)),
         ("Riesgo/beneficio", f"{format_number(rr_ratio, 1)}:1"),
         ("Tamaño", f"{format_number(position_size, 6)} {base_asset}".strip()),
-        ("Agente", f"{agent_name} · {'Live' if mode == 'live' else 'Paper'}"),
+        ("Agente", f"{agent_name} · {agent_mode_label(mode)}"),
     ]
     if expires_at is not None:
         details.append(("Decide antes de", f"{utc_to_bogota(expires_at):%H:%M} (hora de Bogotá)"))
@@ -79,7 +88,8 @@ def shared_signal_email(
     take_profit: Decimal | None,
     rr_ratio: Decimal | None,
 ) -> tuple[str, dict[str, Any]]:
-    title = f"{_SHARED_TITLE.get(action, 'Señal')} · {symbol} · {timeframe}"
+    label = _SHARED_TITLE.get(action_key(action, entry, stop_loss), "Señal")
+    title = f"{label} · {symbol} · {timeframe}"
     return title, {
         "title": title,
         "message": (

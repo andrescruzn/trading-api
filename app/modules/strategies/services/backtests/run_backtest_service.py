@@ -11,6 +11,9 @@
 # REGLAS:
 # - Riesgo por operación: el `risk_pct` de la estrategia, nunca más del
 #   1 % (regla del 1 %).
+# - Dirección y niveles de la estrategia (trade_levels.py, los mismos del
+#   agente) y R/R mínimo AGENT_MIN_RR_RATIO. Una estrategia corta solo se
+#   prueba sobre un perpetuo (BACKTEST_SHORT_NEEDS_PERPETUAL).
 # - Se piden velas extra de calentamiento: la EMA(200) necesita historia
 #   antes de la primera vela simulada.
 # - Las métricas salen de la misma función que el rendimiento real de los
@@ -23,9 +26,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
+from app.common.config import settings
 from app.common.contracts import ServiceResult
 from app.modules.features.domain.indicator_catalog import INDICATOR_GROUPS
 from app.modules.features.domain.indicator_engine import MIN_CANDLES, compute_feature_rows
+from app.modules.market.domain.ccxt_exchanges import is_perpetual
+from app.modules.market.domain.symbol_repository import SymbolRepository
 from app.modules.market.services.candles import FetchCandleHistoryService
 from app.modules.orders.domain.performance import Performance, TradeFill, compute_performance
 from app.modules.strategies.domain.backtest import (
@@ -47,6 +53,7 @@ _ZERO_FEE = Decimal("0")
 class BacktestReport:
     strategy_name: str
     regime_required: str | None
+    direction: str
     config: BacktestConfig
     result: BacktestResult
     performance: Performance
@@ -61,9 +68,11 @@ class RunBacktestService:
         self,
         strategy_repo: StrategyRepository,
         fetch_history: FetchCandleHistoryService,
+        symbol_repo: SymbolRepository,
     ):
         self._strategy_repo = strategy_repo
         self._fetch_history = fetch_history
+        self._symbol_repo = symbol_repo
 
     def run(
         self,
@@ -79,6 +88,13 @@ class RunBacktestService:
             return ServiceResult.fail(code="STRATEGY_NOT_FOUND", http_status=404)
         if not strategy.rules:
             return ServiceResult.fail(code="BACKTEST_STRATEGY_WITHOUT_RULES", http_status=422)
+
+        symbol = self._symbol_repo.get_by_id(symbol_id)
+        if symbol is None:
+            return ServiceResult.fail(code="SYMBOL_NOT_FOUND", http_status=404)
+        perpetual = is_perpetual(symbol.symbol)
+        if strategy.is_short and not perpetual:
+            return ServiceResult.fail(code="BACKTEST_SHORT_NEEDS_PERPETUAL", http_status=422)
 
         history = self._fetch_history.fetch(symbol_id, timeframe_id, bars + _WARMUP)
         if not history.success:
@@ -106,20 +122,33 @@ class RunBacktestService:
         ]
 
         risk_pct = min(Decimal(str(strategy.parameters.get("risk_pct", "0.01"))), _MAX_RISK)
+        params = strategy.parameters
         config = BacktestConfig(
-            initial_capital=initial_capital, risk_pct=risk_pct, fee_pct=fee_pct
+            initial_capital=initial_capital,
+            risk_pct=risk_pct,
+            fee_pct=fee_pct,
+            sl_atr=Decimal(str(params.get("sl_atr", BacktestConfig.sl_atr))),
+            tp_atr=Decimal(str(params.get("tp_atr", BacktestConfig.tp_atr))),
+            tp_target=params.get("tp_target"),
+            min_rr=Decimal(str(settings.AGENT_MIN_RR_RATIO)),
+            allow_short=perpetual,
         )
-        result = run_backtest(series, strategy.rules, strategy.regime_required, config)
+        result = run_backtest(
+            series, strategy.rules, strategy.regime_required, config, strategy.direction
+        )
 
         fills: list[TradeFill] = []
         for trade in result.trades:
-            fills.append(TradeFill("buy", trade.qty, trade.entry_price, _ZERO_FEE, trade.entry_ts))
-            fills.append(TradeFill("sell", trade.qty, trade.exit_price, trade.fees, trade.exit_ts))
+            # Largo: compra y venta; corto: venta y recompra
+            open_side, close_side = ("buy", "sell") if trade.is_long else ("sell", "buy")
+            fills.append(TradeFill(open_side, trade.qty, trade.entry_price, _ZERO_FEE, trade.entry_ts))
+            fills.append(TradeFill(close_side, trade.qty, trade.exit_price, trade.fees, trade.exit_ts))
 
         return ServiceResult.ok(
             data=BacktestReport(
                 strategy_name=f"{strategy.name} v{strategy.version}",
                 regime_required=strategy.regime_required,
+                direction=strategy.direction,
                 config=config,
                 result=result,
                 performance=compute_performance(fills),

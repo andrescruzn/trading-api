@@ -8,8 +8,8 @@
 # El análisis pasa por 4 fases:
 #   1. Filtro de Régimen → ¿el mercado coincide con lo que requiere la estrategia?
 #   2. Validación de Reglas → ¿se cumplen TODAS las reglas de la estrategia?
-#   3. Análisis LLM → entry / stop_loss / take_profit / reasoning
-#   4. Filtro R/R → ¿la ganancia proyectada >= MIN_RR_RATIO × el riesgo?
+#   3. Niveles y R/R en Python (trade_levels) → entry / SL / TP / tamaño
+#   4. Veto del LLM → APPROVED / REJECTED + reasoning
 # ======================================================================
 
 from __future__ import annotations
@@ -50,9 +50,9 @@ class AnalysisResult:
     rejection_reason: str | None            # código de la razón (si REJECTED)
 
     # ------------------------------------------------------------------
-    # Precios calculados / sugeridos por el LLM
+    # Precios calculados en Python (strategies/domain/trade_levels.py)
     # ------------------------------------------------------------------
-    entry: float | None                     # precio de entrada sugerido
+    entry: float | None                     # precio de entrada (último cierre)
     stop_loss: float | None                 # stop loss
     take_profit: float | None               # take profit
     position_size: float | None             # unidades a operar
@@ -85,6 +85,9 @@ class AnalysisResult:
     llm_latency_ms: int | None = None       # duración de la consulta, con failover incluido
     llm_failed_providers: list[str] = field(default_factory=list)  # servicios que fallaron antes
 
+    # Dirección de la estrategia: long | short (None en resultados viejos)
+    direction: str | None = None
+
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
@@ -98,6 +101,7 @@ class AnalysisResult:
         return {
             "decision": self.decision,
             "rejection_reason": self.rejection_reason,
+            "direction": self.direction,
             "entry": self.entry,
             "stop_loss": self.stop_loss,
             "take_profit": self.take_profit,

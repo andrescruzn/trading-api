@@ -11,6 +11,10 @@ BACKTEST_ERROR_MESSAGES: dict[str, str] = {
         "El exchange no tiene suficiente historia de este símbolo y timeframe para "
         "calcular los indicadores. Prueba con un timeframe más corto o menos velas."
     ),
+    "BACKTEST_SHORT_NEEDS_PERPETUAL": (
+        "Esta estrategia vende en corto y eso solo se puede en un perpetuo. "
+        "Elige un símbolo terminado en :USDT, por ejemplo BTC/USDT:USDT."
+    ),
     "SYMBOL_NOT_FOUND":                "No encontramos ese símbolo.",
     "TIMEFRAME_NOT_FOUND":             "No encontramos ese timeframe.",
     "EXCHANGE_NOT_SUPPORTED_CCXT":     "No podemos traer la historia de este exchange automáticamente.",

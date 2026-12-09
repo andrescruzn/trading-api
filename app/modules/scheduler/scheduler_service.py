@@ -44,8 +44,10 @@ logger = logging.getLogger(__name__)
 
 # Límite de velas para carga inicial (sin datos previos)
 _INITIAL_FETCH_LIMIT = 500
-# Límite para actualizaciones incrementales (vela nueva + margen)
+# Mínimo para actualizaciones incrementales (vela nueva + margen)
 _INCREMENTAL_FETCH_LIMIT = 3
+# Tope de una sola descarga (Binance devuelve hasta 1000 velas por llamada)
+_MAX_FETCH_LIMIT = 1000
 
 
 # ======================================================================
@@ -61,7 +63,10 @@ def _should_fetch(
 
     Retorna (debe_fetchear, limit):
     - Sin velas en BD → carga inicial de 500 velas.
-    - Última vela vencida (now - latest_ts >= timeframe) → incremental de 3.
+    - Última vela vencida (now - latest_ts >= timeframe) → incremental: las
+      velas que faltan desde la última guardada + margen (mínimo 3, tope
+      1000). Si el scheduler estuvo caído horas, así no quedan huecos que
+      deformen EMAs, ATR y el régimen.
     - Vela vigente → no hace falta.
     """
     if latest_ts is None:
@@ -71,7 +76,9 @@ def _should_fetch(
     elapsed = (now - latest_ts).total_seconds()
 
     if elapsed >= timeframe_seconds:
-        return True, _INCREMENTAL_FETCH_LIMIT
+        missing = int(elapsed // timeframe_seconds)
+        limit = max(_INCREMENTAL_FETCH_LIMIT, min(missing + 2, _MAX_FETCH_LIMIT))
+        return True, limit
 
     return False, 0
 

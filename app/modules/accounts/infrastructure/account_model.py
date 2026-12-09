@@ -21,7 +21,7 @@ class AccountModel(Base):
         Index("idx_accounts_mode", "mode"),
         Index("idx_accounts_exchange", "exchange_id"),
         CheckConstraint("json_valid(`meta`)", name="chk_accounts_meta_json"),
-        CheckConstraint("`mode` IN ('paper', 'live')", name="chk_accounts_mode"),
+        CheckConstraint("`mode` IN ('paper', 'sandbox', 'live')", name="chk_accounts_mode"),
         CheckConstraint("`status` IN ('active', 'suspended')", name="chk_accounts_status"),
         MYSQL_TABLE_OPTIONS,
     )

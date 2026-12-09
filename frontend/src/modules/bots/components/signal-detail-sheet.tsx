@@ -106,7 +106,11 @@ export function SignalDetailSheet({
 						</SheetHeader>
 						<div className="flex flex-col gap-6 overflow-y-auto px-4 pb-6">
 							<div className="flex flex-wrap items-center gap-2">
-								<SignalActionBadge action={signal.action} />
+								<SignalActionBadge
+									action={signal.action}
+									entryPrice={signal.entry_price}
+									stopLoss={signal.stop_loss}
+								/>
 								<Badge variant={signal.approved ? 'secondary' : 'destructive'}>
 									{signal.approved ? 'Aprobada' : 'Rechazada'}
 								</Badge>

@@ -20,5 +20,5 @@ SIGNAL_DECISION_ERROR_MESSAGES: dict[str, str] = {
         "el riesgo/beneficio mínimo de 2:1. No se ejecutó."
     ),
     "SIGNAL_POSITION_ALREADY_OPEN": "El agente ya tiene una posición abierta. Ciérrala antes de abrir otra.",
-    "SIGNAL_NO_POSITION":     "El agente no tiene una posición que vender.",
+    "SIGNAL_NO_POSITION":     "El agente no tiene una posición que cerrar.",
 }

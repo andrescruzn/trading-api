@@ -17,7 +17,11 @@ ORDER_ERROR_MESSAGES: dict[str, str] = {
     "ORDER_PRICE_REQUIRED":     "Las órdenes Límite y Stop límite necesitan un precio límite.",
     "ORDER_STOP_PRICE_REQUIRED":"Las órdenes Stop y Stop límite necesitan un precio de activación.",
     "ORDER_NO_MARKET_PRICE":    "Todavía no hay velas de este símbolo para calcular el precio. Espera a que se descarguen.",
-    "ORDER_SELL_EXCEEDS_POSITION": "No puedes vender más de lo que tiene la posición del agente. En spot no se abren ventas en corto.",
+    "ORDER_SELL_EXCEEDS_POSITION": "No puedes vender más de lo que tiene la posición del agente. En spot no se abren ventas en corto: solo en perpetuos.",
+    "ORDER_NO_FLIP": (
+        "La orden supera la posición abierta y la pasaría al lado contrario. "
+        "Cierra primero la posición y después abre la nueva."
+    ),
     "ORDER_NOTIONAL_TOO_HIGH":  "La orden supera el valor máximo permitido por operación. Reduce la cantidad.",
     "ORDER_SIGNAL_MISMATCH":    "La orden no coincide con la señal: la señal debe estar aprobada y tener la misma dirección.",
     "ORDER_SIGNAL_ALREADY_USED":"Esta señal ya tiene una orden. Cada señal se ejecuta una sola vez.",
@@ -36,9 +40,18 @@ ORDER_ERROR_MESSAGES: dict[str, str] = {
     "FILLS_MISSING_FILTER":     "Elige un agente o una orden para ver sus ejecuciones.",
 
     # Protección manual (stop loss / take profit en la orden)
-    "ORDER_PROTECTION_MARKET_BUY_ONLY": "El stop loss y el take profit solo se pueden poner en compras a mercado.",
-    "ORDER_INVALID_STOP_LOSS":  "El stop loss debe estar por debajo del precio actual.",
-    "ORDER_INVALID_TAKE_PROFIT":"El take profit debe estar por encima del precio actual.",
+    "ORDER_PROTECTION_MARKET_BUY_ONLY": (
+        "El stop loss y el take profit solo se pueden poner en órdenes a mercado que abren "
+        "una posición (una compra, o una venta en corto en un perpetuo)."
+    ),
+    "ORDER_INVALID_STOP_LOSS": (
+        "El stop loss debe quedar del lado de la pérdida: por debajo del precio actual en una "
+        "compra y por encima en una venta en corto."
+    ),
+    "ORDER_INVALID_TAKE_PROFIT": (
+        "El take profit debe quedar del lado de la ganancia: por encima del precio actual en una "
+        "compra y por debajo en una venta en corto."
+    ),
     "ORDER_PROTECTION_RR_TOO_LOW": (
         "La ganancia posible no compensa el riesgo: el take profit debe estar al menos "
         "dos veces más lejos del precio que el stop loss."

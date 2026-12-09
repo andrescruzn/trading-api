@@ -1,38 +1,49 @@
-import type { Bot, BotTransition } from '@/modules/bots/api/bots.api';
+import type { Bot, BotMode, BotTransition } from '@/modules/bots/api/bots.api';
 import { useTransitionBotMutation } from '@/modules/bots/hooks/use-bots-mutations';
+import { agentNoun, agentNounTitle } from '@/modules/bots/lib/bots-labels';
 import { getErrorMessage } from '@/modules/shared/lib/get-error-message';
 import { toast } from '@/modules/ui/components/toast';
 
-const TRANSITION_COPY: Record<
+const TRANSITION_VERBS: Record<
 	BotTransition,
-	{ success: string; error: string }
+	{ done: string; infinitive: string }
 > = {
-	start: { success: 'Agente iniciado', error: 'No pudimos iniciar el agente' },
-	pause: { success: 'Agente pausado', error: 'No pudimos pausar el agente' },
-	stop: { success: 'Agente detenido', error: 'No pudimos detener el agente' },
+	start: { done: 'iniciado', infinitive: 'iniciar' },
+	pause: { done: 'pausado', infinitive: 'pausar' },
+	stop: { done: 'detenido', infinitive: 'detener' },
 };
+
+/** `Agente real iniciado` / `No pudimos iniciar el agente real`. */
+function transitionCopy(transition: BotTransition, mode: BotMode) {
+	const verb = TRANSITION_VERBS[transition];
+	return {
+		success: `${agentNounTitle(mode)} ${verb.done}`,
+		error: `No pudimos ${verb.infinitive} el ${agentNoun(mode)}`,
+	};
+}
 
 /**
  * Iniciar, pausar o detener un agente con sus toasts. Lo comparten el menú
  * de la tabla, las tarjetas y la cabecera del detalle.
  */
-function useBotTransition(bot: Pick<Bot, 'id'>) {
+function useBotTransition(bot: Pick<Bot, 'id' | 'mode'>) {
 	const mutation = useTransitionBotMutation();
 
 	function run(transition: BotTransition, onDone?: () => void) {
+		const copy = transitionCopy(transition, bot.mode);
 		mutation.mutate(
 			{ id: bot.id, transition },
 			{
 				onSuccess: () => {
 					toast.add({
-						title: TRANSITION_COPY[transition].success,
+						title: copy.success,
 						type: 'success',
 					});
 					onDone?.();
 				},
 				onError: (error) =>
 					toast.add({
-						title: TRANSITION_COPY[transition].error,
+						title: copy.error,
 						description: getErrorMessage(error),
 						type: 'error',
 					}),

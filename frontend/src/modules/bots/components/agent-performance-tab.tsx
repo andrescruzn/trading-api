@@ -99,7 +99,8 @@ export function AgentPerformanceTab({ botId }: { botId: number }) {
 		);
 	}
 
-	const hasOpen = !!data && data.open_qty > 0;
+	// open_qty lleva signo: negativa = corto abierto en un perpetuo
+	const hasOpen = !!data && data.open_qty !== 0;
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -171,8 +172,9 @@ export function AgentPerformanceTab({ botId }: { botId: number }) {
 			<div className="flex flex-col gap-2">
 				<h3 className="text-sm font-medium">Operaciones cerradas</h3>
 				<p className="text-sm text-muted-foreground">
-					Una operación va desde que el agente compra hasta que vuelve a quedar
-					sin posición. Las comisiones no se descuentan del resultado
+					Una operación va desde que el agente abre una posición (compra, o
+					venta en corto en un perpetuo) hasta que vuelve a quedar sin ella. Las
+					comisiones no se descuentan del resultado
 					{data && data.total_fees > 0
 						? ` (suman ${formatNumber(data.total_fees)} en el activo de cada comisión)`
 						: ''}

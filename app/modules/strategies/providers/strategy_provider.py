@@ -92,4 +92,5 @@ class StrategyServiceFactory:
                 timeframe_repo=SqlAlchemyTimeframeRepository(self._session),
                 exchange_repo=SqlAlchemyExchangeRepository(self._session),
             ),
+            symbol_repo=SqlAlchemySymbolRepository(self._session),
         )

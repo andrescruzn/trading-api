@@ -16,6 +16,9 @@
 # - El botón "Ver en Trading App" de Telegram solo se agrega con
 #   FRONTEND_URL https (Telegram rechaza botones con enlaces a localhost).
 # - El correo sale en segundo plano (no frena la generación de señales).
+# - El enlace abre el agente bajo la ruta de su tipo en el frontend
+#   (/live-agents, /sandbox-agents, /demo-agents). `/#/agents/<id>` sigue
+#   redirigiendo allí para los mensajes ya enviados.
 # ======================================================================
 
 from __future__ import annotations
@@ -46,6 +49,14 @@ if TYPE_CHECKING:
     from app.modules.mailer.services.mailer_service import MailerService
 
 logger = logging.getLogger(__name__)
+
+# Ruta del frontend de cada tipo de agente (ver `AGENT_ROUTES` en
+# frontend/src/modules/bots/lib/agent-routes.ts).
+_AGENT_ROUTE_BY_MODE: dict[str, str] = {
+    "live": "live-agents",
+    "sandbox": "sandbox-agents",
+    "paper": "demo-agents",
+}
 
 
 class SignalApprovalNotifier:
@@ -111,8 +122,13 @@ class SignalApprovalNotifier:
     # ------------------------------------------------------------------
 
     def _agent_url(self, bot: Bot) -> str | None:
+        """Detalle del agente en la app, bajo la ruta de su tipo."""
         base = (self._settings.FRONTEND_URL or "").rstrip("/")
-        return f"{base}/#/agents/{bot.id}" if base else None
+        if not base:
+            return None
+        # Un modo desconocido cae en /agents/<id>, que el frontend redirige.
+        route = _AGENT_ROUTE_BY_MODE.get(bot.mode, "agents")
+        return f"{base}/#/{route}/{bot.id}"
 
     def _send_telegram(
         self, config: NotificationSettings, user: User, signal: Signal, bot: Bot, data: dict

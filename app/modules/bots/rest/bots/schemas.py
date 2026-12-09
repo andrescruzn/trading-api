@@ -20,15 +20,20 @@ class CreateBotRequest(BaseModel):
     feature_set_id: int            = Field(..., gt=0)
     mode:           str            = Field(
         ...,
-        pattern="^(paper|live)$",
-        description="live = agente real (billetera de Binance) · paper = agente demo.",
+        pattern="^(paper|sandbox|live)$",
+        description=(
+            "live = agente real (billetera de Binance) · sandbox = testnet de Binance "
+            "(saldo ficticio) · paper = agente demo."
+        ),
     )
     demo_capital:   Decimal | None = Field(
         default=None,
         gt=0,
         max_digits=22,
         decimal_places=8,
-        description="Solo agentes demo: monto simulado a invertir (moneda de cotización).",
+        description=(
+            "Solo agentes sandbox y demo: monto con el que opera (moneda de cotización)."
+        ),
     )
     risk_params:    dict[str, Any] = Field(
         ...,

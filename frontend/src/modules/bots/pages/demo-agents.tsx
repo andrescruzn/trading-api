@@ -4,6 +4,7 @@ import { usePageBreadcrumb } from '@/modules/app-shell/hooks/use-page-breadcrumb
 import { useCanManage } from '@/modules/auth/hooks/use-can-manage';
 import { AgentsBoard } from '@/modules/bots/components/agents-board';
 import { AgentsEmptyState } from '@/modules/bots/components/agents-empty-state';
+import { AGENT_ROUTES } from '@/modules/bots/lib/agent-routes';
 import { PageListHeader } from '@/modules/shared/components/page-list-header';
 import {
 	Alert,
@@ -11,7 +12,7 @@ import {
 	AlertTitle,
 } from '@/modules/ui/components/alert';
 
-// Agentes con dinero simulado: conviven con los reales (Inicio) y sirven para
+// Agentes con dinero simulado: conviven con los reales y sirven para
 // probar estrategias sin tocar la billetera de Binance ni el fondo.
 export function DemoAgentsPage() {
 	usePageBreadcrumb([{ label: 'Agentes demo' }]);
@@ -27,8 +28,7 @@ export function DemoAgentsPage() {
 					{
 						label: 'Crear agente demo',
 						icon: <IconPlus />,
-						onClick: () =>
-							navigate({ to: '/agents/new', search: { mode: 'paper' } }),
+						onClick: () => navigate({ to: AGENT_ROUTES.paper.new }),
 						hidden: !canManage,
 					},
 				]}

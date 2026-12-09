@@ -63,7 +63,7 @@ function RecommendationCard({
 					className="mt-auto self-start"
 					render={
 						<Link
-							to="/agents/new"
+							to="/live-agents/new"
 							search={{
 								symbol_id: item.symbol_id,
 								strategy_id: item.strategy_id,
@@ -72,7 +72,7 @@ function RecommendationCard({
 					}
 				>
 					<IconRobot />
-					Crear agente
+					Crear agente real
 				</Button>
 			)}
 		</li>

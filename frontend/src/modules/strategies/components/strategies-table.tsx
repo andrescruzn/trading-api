@@ -6,7 +6,10 @@ import {
 import { formatDate } from '@/modules/shared/lib/format';
 import type { Strategy } from '@/modules/strategies/api/strategies.api';
 import { StrategyRegimeBadge } from '@/modules/strategies/components/strategy-regime-badge';
-import { strategyTypeLabel } from '@/modules/strategies/lib/strategies-labels';
+import {
+	strategyDirection,
+	strategyTypeLabel,
+} from '@/modules/strategies/lib/strategies-labels';
 import { Badge } from '@/modules/ui/components/badge';
 
 type StrategiesTableProps = {
@@ -51,6 +54,16 @@ const baseColumns: DataTableColumn<Strategy>[] = [
 		cell: (row) => (
 			<StrategyRegimeBadge regime={row.parameters?.regime_required} />
 		),
+	},
+	{
+		id: 'direction',
+		header: 'Dirección',
+		cell: (row) =>
+			strategyDirection(row.parameters) === 'short' ? (
+				<Badge variant="destructive">Venta en corto</Badge>
+			) : (
+				<span className="text-muted-foreground">Compra</span>
+			),
 	},
 	{
 		id: 'timeframe',

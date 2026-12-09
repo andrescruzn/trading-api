@@ -38,8 +38,8 @@ class TestShouldFetch:
     def test_without_candles_loads_500(self):
         assert scheduler_service._should_fetch(None, HOUR) == (True, 500)
 
-    def test_last_candle_expired_fetches_3(self):
-        assert scheduler_service._should_fetch(NOW - timedelta(hours=2), HOUR) == (True, 3)
+    def test_last_candle_expired_fetches_missing_plus_margin(self):
+        assert scheduler_service._should_fetch(NOW - timedelta(hours=2), HOUR) == (True, 4)
 
     def test_exactly_one_timeframe_old_counts_as_expired(self):
         assert scheduler_service._should_fetch(NOW - timedelta(seconds=HOUR), HOUR) == (True, 3)

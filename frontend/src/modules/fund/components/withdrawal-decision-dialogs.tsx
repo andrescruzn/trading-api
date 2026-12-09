@@ -104,10 +104,10 @@ function CheckResult({ check }: { check: WithdrawalCheck }) {
 	if (!check.is_live) {
 		return (
 			<Alert>
-				<AlertTitle>Billetera de práctica</AlertTitle>
+				<AlertTitle>Modo de prueba</AlertTitle>
 				<AlertDescription>
-					No hay exchange para comprobarlo: escribe lo que recibió la persona y
-					la comisión de red.
+					No podemos comprobar el envío en Binance: escribe lo que recibió la
+					persona y la comisión de red.
 				</AlertDescription>
 			</Alert>
 		);

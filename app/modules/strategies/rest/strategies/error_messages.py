@@ -17,4 +17,12 @@ STRATEGY_ERROR_MESSAGES: dict[str, str] = {
         "Seguimiento de tendencia opera en tendencia alcista o bajista, "
         "y Reversión a la media en mercado lateral."
     ),
+    "STRATEGY_INVALID_DIRECTION": (
+        "La dirección no encaja con el régimen: una estrategia de compra (long) "
+        "no opera en tendencia bajista, ni una de venta en corto (short) en tendencia alcista."
+    ),
+    "STRATEGY_INVALID_LEVELS": (
+        "Los niveles no son válidos: sl_atr y tp_atr deben ser números mayores que 0, "
+        "y tp_target solo puede ser atr o bb_mid."
+    ),
 }

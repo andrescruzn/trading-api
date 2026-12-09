@@ -56,7 +56,7 @@ Trabajo para: **$ARGUMENTS**
 
 ## 8. Verificar
 
-- [ ] Arrancar el servidor (`uv run uvicorn app.main:app --reload`) y comprobar que importa sin errores.
+- [ ] Arrancar el servidor (`uv run python -m app.main`) y comprobar que importa sin errores.
 - [ ] Probar los endpoints en Swagger (`/docs`) con la sesión del navegador. **No** hacer login con `curl`.
 - [ ] Tests solo si el usuario los pide (skill `testing`).
 

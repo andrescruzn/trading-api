@@ -45,18 +45,18 @@ frontend/
 
 Un módulo del front por módulo de backend (M2 → `market`, M3 → `features`, M4 → `accounts`, M5 → `strategies`, M7 → `bots`, M8 → `orders`, M9 → `alerts`, M11 → `fund`; M10 se retiró). M6 no tiene módulo propio: se usa desde `bots` ("Analizar ahora").
 
-**Bots = agentes.** En pantalla un bot se llama siempre **agente** (rutas `/agents`, `/agents/new`, `/agents/$agentId`); el código, los tipos y la API conservan `bot`. El LLM se nombra "la IA". Excepción: el bot de Telegram. Hay agentes **reales** (`mode=live`, billetera de Binance) y **demo** (`mode=paper`, dinero simulado): Inicio y Agentes demo los piden con `useBotsByModeQuery(mode)`; `useMyBotsQuery()` (`?mine=true`) da solo los del usuario y `useBotsQuery()` sin filtros a un admin le devuelve los de todo el sistema. En pantalla: "Real" / "Demo", nunca Live / Paper. Un módulo puede importar `api`/`hooks`/`lib` de otro (p. ej. `bots` usa `useSymbolsQuery` de `market`); nunca sus `pages`.
+**Bots = agentes.** En pantalla un bot se llama siempre **agente** (cada tipo con sus rutas: `/live-agents`, `/sandbox-agents`, `/demo-agents` + `/new` y `/$agentId`; los links se arman con `AGENT_ROUTES[mode]` de `bots/lib/agent-routes.ts`, nunca a mano; `/agents/:id` solo redirige); el código, los tipos y la API conservan `bot`. El LLM se nombra "la IA". Excepción: el bot de Telegram. Hay agentes **reales** (`mode=live`, billetera de Binance), **sandbox** (`mode=sandbox`, testnet de Binance) y **demo** (`mode=paper`, dinero simulado): Agentes reales (`/live-agents`), Agentes sandbox y Agentes demo los piden con `useBotsByModeQuery(mode)` (Inicio también, para su resumen por tipo) (la raíz de la miga de cada tipo está en `AGENT_LIST_CRUMBS`); `useMyBotsQuery()` (`?mine=true`) da solo los del usuario y `useBotsQuery()` sin filtros a un admin le devuelve los de todo el sistema. En pantalla: "Real" / "Sandbox" / "Demo", nunca Live / Paper. Un módulo puede importar `api`/`hooks`/`lib` de otro (p. ej. `bots` usa `useSymbolsQuery` de `market`); nunca sus `pages`.
 
 ## Rutas
 
 - El archivo de ruta solo conecta la URL con la página:
   ```tsx
-  // routes/_app/agents/index.lazy.tsx
-  export const Route = createLazyFileRoute('/_app/agents/')({ component: AgentsPage });
+  // routes/_app/live-agents/index.lazy.tsx
+  export const Route = createLazyFileRoute('/_app/live-agents/')({ component: LiveAgentsPage });
   ```
-- Search params tipados: archivo base `x.tsx` con `validateSearch` (zod con `.catch()` para no romper la ruta) + `x.lazy.tsx` con el componente. La página los lee con `getRouteApi('/_app/x').useSearch()`. Ejemplo: `routes/_app/agents/new.tsx`.
-- **Hash history**: las URLs son `/#/agents`. Los `<Link to="/agents">` no llevan `#`.
-- **Parámetros de ruta**: `routes/_app/agents/$agentId.lazy.tsx`; la página los lee con `getRouteApi('/_app/agents/$agentId').useParams()`.
+- Search params tipados: archivo base `x.tsx` con `validateSearch` (zod con `.catch()` para no romper la ruta) + `x.lazy.tsx` con el componente. La página los lee con `getRouteApi('/_app/x').useSearch()`. Ejemplo: `routes/_app/live-agents/new.tsx`. Si varias rutas comparten página (los tres tipos de agente), la página lee con `useSearch({ strict: false })` / `useParams({ strict: false })` y recibe lo que cambia (el `mode`) como prop desde el archivo de ruta.
+- **Hash history**: las URLs son `/#/live-agents`. Los `<Link to="/live-agents">` no llevan `#`.
+- **Parámetros de ruta**: `routes/_app/live-agents/$agentId.lazy.tsx`; una página de una sola ruta los lee con `getRouteApi('/_app/x/$id').useParams()`.
 - **Redirección de una URL vieja**: archivo no lazy con `beforeLoad: () => { throw redirect({ to: '/nueva', replace: true }); }` (ver `routes/_app/bots.tsx`).
 - Páginas de admin (super admin y socio) bajo `_app/admin/`: el guard ya está en el layout. Lo de cada participante (inversor incluido) va en rutas normales de `_app/` (p. ej. `/my-fund`). Igual el backend valida el rol en cada endpoint; el guard es solo UX.
 - Tras crear/renombrar rutas, `pnpm check-types` regenera `routeTree.gen.ts`.

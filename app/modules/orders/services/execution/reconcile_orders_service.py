@@ -38,6 +38,7 @@ from app.common.contracts import ServiceResult
 from app.common.utils.datetime_utils import ensure_aware_utc, utc_now
 from app.modules.bots.domain.bot_repository import BotRepository
 from app.modules.bots.domain.signal_repository import SignalRepository
+from app.modules.market.domain.ccxt_exchanges import is_perpetual
 from app.modules.orders.domain.fill_entity import Fill
 from app.modules.orders.domain.fill_repository import FillRepository
 from app.modules.orders.domain.order_entity import Order
@@ -198,6 +199,7 @@ class ReconcileOrdersService:
                 fill_qty=filled_delta.qty,
                 fill_price=filled_delta.price,
                 side=order.side,
+                allow_short=is_perpetual((order.meta or {}).get("symbol")),
             )
 
         # El SL nativo terminó (ejecutado, cancelado o rechazado): desvincular
@@ -208,8 +210,11 @@ class ReconcileOrdersService:
         # La protección pendiente va en el MISMO commit que el fill: si se
         # aplicara después y fallara, la orden ya sería final y la
         # reconciliación no volvería a verla (posición sin protección).
+        # Solo la orden que abrió la posición trae protección pendiente
+        # (compra en un largo, venta en un corto de perpetuo)
         native_stop_price = None
-        if filled_delta is not None and order.side == "buy":
+        opened = not (order.meta or {}).get("reduce_only", order.side != "buy")
+        if filled_delta is not None and opened:
             native_stop_price = self._apply_pending_protection(order, position)
 
         self._order_repo.update(order)
@@ -227,7 +232,7 @@ class ReconcileOrdersService:
 
     def _apply_pending_protection(self, order: Order, position) -> Decimal | None:
         """
-        SL/TP que la compra traía y no se pudieron poner al enviarla (sin
+        SL/TP que la orden traía y no se pudieron poner al enviarla (sin
         commit: va con el del fill). Devuelve el SL a dejar como orden nativa.
         """
         pending = order.meta.get("protection")
@@ -251,7 +256,7 @@ class ReconcileOrdersService:
         ORDER_NATIVE_STOP_LOSS=true (order_provider); si falla, el scheduler
         vigila el SL que ya quedó en la posición.
         """
-        if bot.mode == "live" and self._native_stop is not None and not position.has_native_stop():
+        if bot.uses_exchange() and self._native_stop is not None and not position.has_native_stop():
             placed = self._native_stop.place(bot, position, stop_loss)
             if not placed.success:
                 logger.warning(

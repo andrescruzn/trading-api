@@ -281,17 +281,6 @@ class Settings:
         self.OTP_MAX_FAILED_ATTEMPTS: int = _env_int("OTP_MAX_FAILED_ATTEMPTS", 5)
 
         # --------------------------------------------------------------
-        # Proxies de confianza
-        # --------------------------------------------------------------
-        # Solo si la API corre detrás de un proxy propio (Nginx, Caddy) se
-        # confía en X-Forwarded-For para la IP del cliente; si no, cualquiera
-        # podría falsearla y saltarse el rate limit.
-        # --------------------------------------------------------------
-        self.TRUST_PROXY_HEADERS: bool = (
-            os.getenv("TRUST_PROXY_HEADERS", "false").lower() == "true"
-        )
-
-        # --------------------------------------------------------------
         # LLM — Pool de servicios de Inteligencia Artificial
         # --------------------------------------------------------------
         # LLM_SERVICES: servicios en el orden de rotación (round-robin).

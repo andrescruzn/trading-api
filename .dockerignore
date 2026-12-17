@@ -1,0 +1,37 @@
+# Contexto compartido por Dockerfile (API) y frontend/Dockerfile.
+# Cada Dockerfile copia solo lo que usa; esto aligera el contexto y
+# garantiza que ningún secreto llegue a una imagen.
+
+# Secretos: la config entra por variables de entorno, nunca en la imagen
+.env
+.env.*
+
+# Git, editores, agentes
+.git
+.gitattributes
+.vscode
+.idea
+.claude
+
+# Python
+.venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+tests
+
+# Node / Vite
+node_modules
+frontend/dist
+frontend/src/routeTree.gen.ts
+.tanstack
+*.tsbuildinfo
+
+# Documentación y otros
+docs
+specs
+scripts
+*.log
+logs

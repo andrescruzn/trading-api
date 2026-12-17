@@ -100,7 +100,7 @@ Tablas usadas: `users`, `roles`
 | `APP_ENV` por defecto **`production`** | Si se olvida en un servidor, la app exige secretos reales (fail fast) en vez de arrancar con los de desarrollo | Default `development` (antes) |
 | `DEV_RETURN_OTP` (solo tiene efecto con `APP_ENV=development`) decide si el login devuelve `otp_code` | Probar sin correo en local y poder apagarlo | Depender solo de `APP_ENV` |
 | `OTP_HMAC_SECRET` propio para los códigos (vacío → `JWT_SECRET_KEY`) | Filtrar un secreto no compromete el otro | Reutilizar siempre `JWT_SECRET_KEY` |
-| `X-Forwarded-For` solo con `TRUST_PROXY_HEADERS=true` (`client_ip()` en `rate_limiter.py`, compartido con la auditoría) | Sin proxy propio, cualquiera falsea su IP y se salta el rate limit | Confiar siempre en la cabecera (antes) |
+| La IP real detrás de un proxy la resuelve **uvicorn** (`FORWARDED_ALLOW_IPS`); `client_ip()` en `rate_limiter.py` (compartido con la auditoría) solo usa `request.client.host` | uvicorn recorre `X-Forwarded-For` desde la derecha y solo confía en los proxies listados: el cliente no puede falsear su IP | `TRUST_PROXY_HEADERS` + primera IP de la cabecera (hasta 2026-12-16: falseable, saltaba el rate limit del OTP) |
 | **`OriginGuardMiddleware`:** POST/PUT/PATCH/DELETE con `Origin` que no está en `CORS_ORIGINS` → 403 con envelope; sin `Origin` (curl, Telegram, servidores) pasa | Defensa CSRF además de `SameSite`; con `SameSite=None` es la defensa principal | Token CSRF en cada formulario |
 | `/docs`, `/redoc` y `/openapi.json` solo con `APP_ENV=development` | En producción expondrían el mapa completo de la API sin sesión | Docs siempre activos |
 | `/health` sin `environment` ni el texto del error de BD (va al log) | La ruta es pública | Devolver el detalle |
@@ -226,7 +226,7 @@ El router de Telegram (`app/modules/users/rest/telegram/routes.py`, `prefix="/us
 - `app/common/security/security_headers.py` — CSP restrictiva (`default-src 'none'; frame-ancestors 'none'`) en toda la API; `_is_docs_route()` relaja la CSP solo para `/docs` y `/redoc` (Swagger UI / ReDoc desde `cdn.jsdelivr.net`). `X-XSS-Protection: 0`.
 - `app/common/security/origin_guard.py` — `OriginGuardMiddleware` (registrado en `app_factory.py` dentro de CORS para que el 403 lleve cabeceras CORS): escrituras con `Origin` fuera de `CORS_ORIGINS` → 403 "No se permite esta acción desde ese sitio.".
 - `app/common/logging/middleware.py` — `X-Request-ID` del cliente solo si cumple `[A-Za-z0-9._-]{1,64}`.
-- `app/common/security/rate_limiter.py` — `client_ip(request)` (X-Forwarded-For solo con `TRUST_PROXY_HEADERS`), `check_user_rate_limit(limiter, user_id)` y `agent_analysis_rate_limiter` ([M6](M06-AI-AGENT.md)).
+- `app/common/security/rate_limiter.py` — `client_ip(request)` (`request.client.host`; la IP tras el proxy la pone uvicorn con `FORWARDED_ALLOW_IPS`), `check_user_rate_limit(limiter, user_id)` y `agent_analysis_rate_limiter` ([M6](M06-AI-AGENT.md)).
 - `app/common/security/jwt/role_guard.py` — `super_admin_required`, `staff_required`, `read_scope`, `write_scope`, `is_super_admin`, `is_staff`, `is_partner`, `is_investor` (exportados en `app.common.security.jwt`).
 - `app/common/security/jwt/read_only_policy.py` — `is_read_only_violation(role_id, method, path)`: lista permitida de escrituras del socio; lo llama `token_required_actual` (403 `AUTH_READ_ONLY_ROLE`).
 - `app/common/security/credentials_cipher.py` — `CredentialsCipher.from_settings()` (MultiFernet con `CREDENTIALS_SECRET_KEY` + `CREDENTIALS_PREVIOUS_KEYS`), `rotate(token)`; lo usan [M4](M04-ACCOUNTS-PORTFOLIO.md) y [M8](M08-ORDERS-EXECUTION.md).
@@ -252,7 +252,7 @@ El router de Telegram (`app/modules/users/rest/telegram/routes.py`, `prefix="/us
 - Índices por tabla: `(ts)`, `(user_id, ts)`, `(event_type, ts)`: cubren el orden y los filtros por persona y tipo. El filtro por texto en la ruta (`LIKE '%x%'`), por consultas/cambios (`method`) y "solo errores" (`status_code`) no usan índice: recorren las filas del rango de fechas. Si la tabla crece mucho, valorar `(status_code, ts)` o `(method, ts)` (las tablas se crean en runtime: cambiar `audit_table_factory.py` y añadirlos a mano en las ya creadas).
 - Campos redactados (`audit_sanitizer.py`, en cualquier nivel de dicts y listas, hasta 20 niveles, clave sin distinguir mayúsculas) → `"***REDACTED***"` (la clave se preserva). Request: `password`, `current_password`, `new_password`, `otp_code`, `token`, `access_token`, `api_key`, `apikey`, `api_secret`, `secret`, `passphrase`, `private_key`, `enc_creds`, `credentials_ref`, `webhook`, `webhook_url`, `authorization`. Response: `token`, `access_token`, `otp_code`, `enc_creds`, `credentials_ref`, `link_url`, `webhook`, `webhook_url`.
 - Rutas excluidas: `/health`, `/docs`, `/redoc`, `/openapi.json`, `/favicon` y `/api/telegram/webhook` (lleva el código de vinculación).
-- IP: `client_ip()` del rate limiter (misma regla de `TRUST_PROXY_HEADERS`).
+- IP: `client_ip()` del rate limiter (la resuelve uvicorn con `FORWARDED_ALLOW_IPS`).
 - **Filas viejas:** `database/scripts/redact_audit_payloads.py` re-aplica el sanitizador a las tablas `http_audit_<año>` (idempotente, lotes de 500): `uv run python -m database.scripts.redact_audit_payloads --dry-run` y luego sin `--dry-run`. Después, **rotar las API keys** que pudieron quedar expuestas. Lo ejecuta el usuario.
 - **Retención:** `database/scripts/purge_http_audit.py` borra por lotes de 5.000 las filas con más de `--older-than-days` días (180 por defecto) y, con `--drop-reads`, las consultas exitosas guardadas antes de 2026-10-27. `--dry-run` solo cuenta. No elimina tablas vacías. Lo ejecuta el usuario: `uv run python -m database.scripts.purge_http_audit --drop-reads --dry-run`.
 - Para columnas `TIMESTAMP(6)` en SQLAlchemy Core usar `sqlalchemy.dialects.mysql.TIMESTAMP(fsp=6)`.
@@ -300,13 +300,13 @@ Desde 2026-10-19, sin `APP_ENV` la app arranca como `production`: exige `JWT_SEC
 Lo devuelve `OriginGuardMiddleware` cuando una escritura llega con un `Origin` que no está en `CORS_ORIGINS` (p. ej. el front servido desde un host o puerto nuevo). Añadir el origen a `CORS_ORIGINS`.
 
 ### Gotcha — IP detrás de un proxy
-Con `TRUST_PROXY_HEADERS=false` (por defecto) el rate limit y la auditoría usan la IP de la conexión: detrás de Nginx todos los usuarios comparten la IP del proxy. Activarlo solo con proxy propio y `uvicorn --forwarded-allow-ips=<ip del proxy>`.
+Si todos los usuarios aparecen con la misma IP (la del proxy) en la auditoría y el rate limit, falta la IP del proxy en `FORWARDED_ALLOW_IPS` (vale para `python -m app.main` y para el CLI de uvicorn; por defecto `127.0.0.1`). La imagen Docker ya confía en las redes privadas (Traefik de Coolify). **Nunca `*`:** uvicorn tomaría la primera IP de la cabecera y el cliente podría falsearla. La app no vuelve a leer `X-Forwarded-For`.
 
 ### Settings nuevos (2026-10-19)
 ```
 APP_ENV=development            # vacío → production
 DEV_RETURN_OTP=true            # solo con development
-TRUST_PROXY_HEADERS=false
+TRUST_PROXY_HEADERS=false      # retirado el 2026-12-16 → FORWARDED_ALLOW_IPS (uvicorn)
 OTP_HMAC_SECRET=               # vacío → JWT_SECRET_KEY
 OTP_MAX_FAILED_ATTEMPTS=5
 CREDENTIALS_PREVIOUS_KEYS=     # claves Fernet anteriores, separadas por comas (solo descifran)
@@ -366,3 +366,4 @@ CREDENTIALS_PREVIOUS_KEYS=     # claves Fernet anteriores, separadas por comas (
 - **2026-11-26** — El bot de Telegram del vínculo se configura en la BD ([M12](M12-NOTIFICATIONS.md)): `TelegramLinkService` recibe `NotificationSettingsReader` (fuera `TELEGRAM_BOT_TOKEN`/`TELEGRAM_BOT_USERNAME`); `GET /api/users/me` añade `telegram_available` y `email_notifications`. Menú: **Notificaciones** propio en Administración y **Telegram** sale de Configuración. Auditoría: `bot_token` y `webhook_secret` redactados.
 - **2026-11-26** — `GET /api/users/me` añade `telegram_linkable` (el bot lee mensajes: modo de respuestas ≠ `off`); `POST /users/me/telegram/link` devuelve `TELEGRAM_REPLIES_OFF` (503) si no. Ver [M12](M12-NOTIFICATIONS.md).
 - **2026-12-09** — **Inicio pasa a ser un resumen** (bienvenida, tarjeta por tipo de agente, billetera o mi inversión, mejores estrategias y reglas) y los agentes reales salen a su propia página `/#/live-agents` ([M7](M07-BOTS-SIGNALS.md)); el menú General queda Inicio · Agentes reales · Agentes sandbox · Agentes demo. Solo frontend.
+- **2026-12-16** — **Fix de seguridad (IP del cliente):** se retira `TRUST_PROXY_HEADERS`. `client_ip()` tomaba la primera IP de `X-Forwarded-For`, que el cliente controla (Traefik/Nginx añaden la real al final), así que se podía saltar el rate limit del login por OTP. Ahora la IP la resuelve uvicorn con `FORWARDED_ALLOW_IPS` y la app solo lee `request.client.host`.

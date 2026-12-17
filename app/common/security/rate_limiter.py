@@ -264,13 +264,12 @@ def client_ip(request: Request) -> str:
     """
     IP del cliente para rate limit y auditoría.
 
-    X-Forwarded-For solo se usa con TRUST_PROXY_HEADERS=true (API detrás de
-    un proxy propio): si no, cualquiera lo falsea y se salta el límite.
+    No lee X-Forwarded-For: lo resuelve uvicorn (ProxyHeadersMiddleware) antes
+    de llegar aquí, y solo si la conexión viene de un proxy listado en
+    FORWARDED_ALLOW_IPS. Recorre la cabecera desde la derecha y se queda con la
+    primera IP que no es de un proxy de confianza, así que un cliente no puede
+    falsearla anteponiendo valores (tomar la primera entrada sí lo permitía).
     """
-    if settings.TRUST_PROXY_HEADERS:
-        forwarded = request.headers.get("X-Forwarded-For")
-        if forwarded:
-            return forwarded.split(",")[0].strip()[:64]
     return request.client.host if request.client else "unknown"
 
 

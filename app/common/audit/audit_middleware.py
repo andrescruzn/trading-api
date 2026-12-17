@@ -224,7 +224,7 @@ class AuditMiddleware(BaseHTTPMiddleware):
 
 
 # ======================================================================
-# Helper: IP real (X-Forwarded-For solo con TRUST_PROXY_HEADERS)
+# Helper: IP real (la resuelve uvicorn con FORWARDED_ALLOW_IPS)
 # ======================================================================
 
 def _get_client_ip(request: Request) -> str | None:
